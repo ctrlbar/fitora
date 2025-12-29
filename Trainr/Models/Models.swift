@@ -25,12 +25,14 @@ struct Exercise: Identifiable, Codable, Hashable {
     var notes: String = ""
     var sets: [WorkoutSet] = []
     var isExpanded: Bool = false // Default to false for V5
+    var imagePaths: [String] = [] // New field for ExerciseDB integration
+    var isCompleted: Bool = false
     
     enum CodingKeys: String, CodingKey {
-        case id, name, category, target, notes, sets, isExpanded
+        case id, name, category, target, notes, sets, isExpanded, imagePaths
     }
     
-    init(id: UUID = UUID(), name: String, category: String, target: String? = nil, notes: String = "", sets: [WorkoutSet] = [], isExpanded: Bool = false) {
+    init(id: UUID = UUID(), name: String, category: String, target: String? = nil, notes: String = "", sets: [WorkoutSet] = [], isExpanded: Bool = false, imagePaths: [String] = []) {
         self.id = id
         self.name = name
         self.category = category
@@ -38,6 +40,7 @@ struct Exercise: Identifiable, Codable, Hashable {
         self.notes = notes
         self.sets = sets
         self.isExpanded = isExpanded
+        self.imagePaths = imagePaths
     }
 }
 
@@ -60,6 +63,7 @@ struct CompletedWorkout: Identifiable, Codable {
     var date: Date
     var routineName: String
     var dayName: String? // Optional for backward compatibility
+    var duration: TimeInterval? // Optional for backward compatibility
     var exercises: [Exercise]
 }
 
@@ -87,6 +91,7 @@ struct UserProfile: Codable {
     var currentBodyFat: Double
     var weightHistory: [BodyStatLog] = []
     var bodyFatHistory: [BodyStatLog] = []
+    var goalWeight: Double?
     var unitSystem: UnitSystem = .imperial
     var hasOnboarded: Bool = false
 }

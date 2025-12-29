@@ -6,6 +6,17 @@ class TrainrViewModel: ObservableObject {
     @Published var workoutHistory: [CompletedWorkout] = []
     @Published var userProfile: UserProfile = UserProfile(height: 175, age: 25, currentWeight: 70, currentBodyFat: 15)
     
+    // Global Workout State
+    @Published var isWorkoutInProgress = false
+    @Published var workoutStartTime: Date?
+    @Published var activeRoutine: Routine?
+    @Published var activeDay: WorkoutDay?
+    @Published var elapsedTime: TimeInterval = 0
+    @Published var isViewingActiveWorkout = false
+    @Published var lastCompletedWorkout: CompletedWorkout?
+    @Published var showWorkoutSummary = false
+    private var workoutTimer: Timer?
+    
     private let routinesKey = "saved_routines"
     private let historyKey = "workout_history"
     private let profileKey = "user_profile"
@@ -15,14 +26,39 @@ class TrainrViewModel: ObservableObject {
     }
     
     var heightUnit: String {
-        userProfile.unitSystem == .imperial ? "in" : "cm"
+        userProfile.unitSystem == .imperial ? "ft/in" : "cm"
+    }
+    
+    func formatHeight(_ cm: Double) -> String {
+        if userProfile.unitSystem == .metric {
+            return "\(Int(cm)) cm"
+        } else {
+            let totalInches = cm / 2.54
+            let feet = Int(totalInches) / 12
+            let inches = Int(totalInches) % 12
+            return "\(feet)' \(inches)\""
+        }
+    }
+    
+    func cmFromFeetInches(feet: Int, inches: Int) -> Double {
+        let totalInches = Double(feet * 12 + inches)
+        return totalInches * 2.54
+    }
+    
+    func formatTime(_ seconds: TimeInterval) -> String {
+        let mins = Int(seconds) / 60
+        let secs = Int(seconds) % 60
+        return String(format: "%02d:%02d", mins, secs)
     }
     
     init() {
         loadData()
-        if routines.isEmpty {
-            routines = ExerciseData.sampleRoutines
-        }
+        
+        // Refresh sample routines to ensure they have latest names/images
+        let customRoutines = routines.filter { $0.isCustom }
+        routines = ExerciseData.sampleRoutines + customRoutines
+        saveRoutines() // Persist the refreshed routines
+        
         clearSampleNotes() // Clean up old notes from typable boxes
     }
     
@@ -128,13 +164,10 @@ class TrainrViewModel: ObservableObject {
     }
     
     // MARK: - Exercises
-    func addExercise(to day: WorkoutDay, in routine: Routine, exerciseName: String) {
+    func addExercise(to day: WorkoutDay, in routine: Routine, exercise: Exercise) {
         if let routineIndex = routines.firstIndex(where: { $0.id == routine.id }),
            let dayIndex = routines[routineIndex].days.firstIndex(where: { $0.id == day.id }) {
-            let target = ExerciseData.targetFor(exerciseName)
-            // V5: isExpanded defaults to true ONLY on creation
-            let newExercise = Exercise(name: exerciseName, category: "General", target: target, isExpanded: true)
-            routines[routineIndex].days[dayIndex].exercises.append(newExercise)
+            routines[routineIndex].days[dayIndex].exercises.append(exercise)
             saveRoutines()
         }
     }
@@ -145,7 +178,34 @@ class TrainrViewModel: ObservableObject {
            let exerciseIndex = routines[routineIndex].days[dayIndex].exercises.firstIndex(where: { $0.id == exercise.id }) {
             routines[routineIndex].days[dayIndex].exercises[exerciseIndex] = exercise
             saveRoutines()
+            
+            // Auto-sync to history for stats chart
+            syncExerciseToHistory(exercise, routineName: routine.name, dayName: day.name)
         }
+    }
+    
+    private func syncExerciseToHistory(_ exercise: Exercise, routineName: String, dayName: String) {
+        let calendar = Calendar.current
+        let today = Date()
+        
+        // Find a workout from today with the same routine and day name
+        if let index = workoutHistory.firstIndex(where: { 
+            calendar.isDate($0.date, inSameDayAs: today) && 
+            $0.routineName == routineName && 
+            $0.dayName == dayName 
+        }) {
+            // Update or add the exercise
+            if let exIndex = workoutHistory[index].exercises.firstIndex(where: { $0.name == exercise.name }) {
+                workoutHistory[index].exercises[exIndex] = exercise
+            } else {
+                workoutHistory[index].exercises.append(exercise)
+            }
+        } else {
+            // Create new entry for today
+            let newWorkout = CompletedWorkout(date: today, routineName: routineName, dayName: dayName, exercises: [exercise])
+            workoutHistory.append(newWorkout)
+        }
+        saveHistory()
     }
     
     func deleteExercise(at offsets: IndexSet, from day: WorkoutDay, in routine: Routine) {
@@ -172,9 +232,89 @@ class TrainrViewModel: ObservableObject {
     }
     
     // MARK: - History & Stats
+    func startWorkout(routine: Routine, day: WorkoutDay) {
+        isWorkoutInProgress = true
+        activeRoutine = routine
+        activeDay = day
+        workoutStartTime = Date()
+        elapsedTime = 0
+        isViewingActiveWorkout = true
+        
+        workoutTimer?.invalidate()
+        workoutTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+            guard let self = self, let start = self.workoutStartTime else { return }
+            self.elapsedTime = Date().timeIntervalSince(start)
+        }
+    }
+    
+    func toggleExerciseCompletion(exerciseId: UUID) {
+        guard let activeDay = activeDay else { return }
+        if let index = activeDay.exercises.firstIndex(where: { $0.id == exerciseId }) {
+            self.activeDay?.exercises[index].isCompleted.toggle()
+        }
+    }
+    
+    func finishWorkout() {
+        guard let routine = activeRoutine, let day = activeDay else {
+            resetWorkoutState()
+            return
+        }
+        
+        // Filter only completed exercises
+        let completedExercises = day.exercises.filter { $0.isCompleted }
+        
+        let completed = CompletedWorkout(
+            date: Date(),
+            routineName: routine.name,
+            dayName: day.name,
+            duration: elapsedTime,
+            exercises: completedExercises
+        )
+        
+        workoutHistory.append(completed)
+        saveHistory()
+        
+        lastCompletedWorkout = completed
+        showWorkoutSummary = true
+        
+        resetWorkoutState()
+    }
+    
+    func cancelWorkout() {
+        resetWorkoutState()
+    }
+    
+    private func resetWorkoutState() {
+        workoutTimer?.invalidate()
+        workoutTimer = nil
+        isWorkoutInProgress = false
+        workoutStartTime = nil
+        activeRoutine = nil
+        activeDay = nil
+        elapsedTime = 0
+        isViewingActiveWorkout = false
+    }
+    
     func logWorkout(routine: Routine, day: WorkoutDay) {
         let completed = CompletedWorkout(date: Date(), routineName: routine.name, dayName: day.name, exercises: day.exercises)
         workoutHistory.append(completed)
+        saveHistory()
+    }
+    
+    func addManualWorkout(date: Date, routineName: String, dayName: String) {
+        let completed = CompletedWorkout(date: date, routineName: routineName, dayName: dayName, exercises: [])
+        workoutHistory.append(completed)
+        saveHistory()
+    }
+    
+    func deleteWorkout(at index: Int) {
+        guard index >= 0 && index < workoutHistory.count else { return }
+        workoutHistory.remove(at: index)
+        saveHistory()
+    }
+    
+    func deleteWorkout(_ workout: CompletedWorkout) {
+        workoutHistory.removeAll { $0.id == workout.id }
         saveHistory()
     }
     
@@ -209,16 +349,21 @@ class TrainrViewModel: ObservableObject {
     }
     
     func updateHistoryItem(oldDate: Date, newDate: Date, newWeight: Double, for exerciseName: String) {
-        if let index = workoutHistory.firstIndex(where: { $0.date == oldDate }) {
-            workoutHistory[index].date = newDate
-            if let exerciseIndex = workoutHistory[index].exercises.firstIndex(where: { $0.name == exerciseName }) {
-                // Update all sets to the new weight to ensure max weight is updated
-                for setIndex in workoutHistory[index].exercises[exerciseIndex].sets.indices {
-                    workoutHistory[index].exercises[exerciseIndex].sets[setIndex].weight = newWeight
+        // Find all workouts that match the old date and contain the exercise
+        let calendar = Calendar.current
+        for index in workoutHistory.indices {
+            if calendar.isDate(workoutHistory[index].date, inSameDayAs: oldDate) {
+                if let exerciseIndex = workoutHistory[index].exercises.firstIndex(where: { $0.name == exerciseName }) {
+                    // Update weight for all sets in that exercise
+                    for setIndex in workoutHistory[index].exercises[exerciseIndex].sets.indices {
+                        workoutHistory[index].exercises[exerciseIndex].sets[setIndex].weight = newWeight
+                    }
+                    // Also update the date of the workout itself if it changed
+                    workoutHistory[index].date = newDate
                 }
             }
-            saveHistory()
         }
+        saveHistory()
     }
     
     // MARK: - Profile
@@ -262,6 +407,11 @@ class TrainrViewModel: ObservableObject {
     
     func setUnitSystem(_ system: UnitSystem) {
         userProfile.unitSystem = system
+        saveProfile()
+    }
+    
+    func updateGoalWeight(_ weight: Double?) {
+        userProfile.goalWeight = weight
         saveProfile()
     }
     

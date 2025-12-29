@@ -6,35 +6,62 @@ struct ContentView: View {
     @State private var opacity = 0.5
     @State private var size = 0.8
     @State private var showOnboarding = false
+    @State private var overlayOffset = CGSize.zero
+    @State private var lastOverlayOffset = CGSize.zero
+    @State private var isOverlayMinimized = false
     
     var body: some View {
         if isActive {
             if showOnboarding {
                 OnboardingView(viewModel: viewModel, isPresented: $showOnboarding)
             } else {
-                TabView {
-                    HomeView(viewModel: viewModel)
-                        .tabItem {
-                            Label("Home", systemImage: "house.fill")
-                        }
+                ZStack(alignment: .bottom) {
+                    TabView {
+                        HomeView(viewModel: viewModel)
+                            .tabItem {
+                                Label("Home", systemImage: "house.fill")
+                            }
+                        
+                        ExerciseListView(trainrViewModel: viewModel)
+                            .tabItem {
+                                Label("Exercises", systemImage: "figure.strengthtraining.traditional")
+                            }
+                        
+                        LogView(viewModel: viewModel)
+                            .tabItem {
+                                Label("Log", systemImage: "calendar")
+                            }
+                        
+                        SettingsView(viewModel: viewModel)
+                            .tabItem {
+                                Label("Settings", systemImage: "gearshape.fill")
+                            }
+                    }
+                    .accentColor(.blue)
                     
-                    StatsView(viewModel: viewModel)
-                        .tabItem {
-                            Label("Stats", systemImage: "chart.xyaxis.line")
-                        }
-                    
-                    TimerView()
-                        .tabItem {
-                            Label("Timer", systemImage: "timer")
-                        }
-                    
-                    SettingsView(viewModel: viewModel)
-                        .tabItem {
-                            Label("Settings", systemImage: "gearshape.fill")
-                        }
+                    if viewModel.isWorkoutInProgress && !viewModel.isViewingActiveWorkout {
+                        WorkoutOverlay(viewModel: viewModel, isMinimized: $isOverlayMinimized)
+                            .offset(overlayOffset)
+                            .padding(.bottom, 60) // Default position above tab bar
+                            .gesture(
+                                DragGesture()
+                                    .onChanged { value in
+                                        overlayOffset = CGSize(
+                                            width: lastOverlayOffset.width + value.translation.width,
+                                            height: lastOverlayOffset.height + value.translation.height
+                                        )
+                                    }
+                                    .onEnded { _ in
+                                        lastOverlayOffset = overlayOffset
+                                    }
+                            )
+                            .transition(.move(edge: .bottom).combined(with: .opacity))
+                    }
                 }
-                .accentColor(.blue)
                 .preferredColorScheme(.dark)
+                .sheet(isPresented: $viewModel.showWorkoutSummary) {
+                    WorkoutSummaryView(viewModel: viewModel)
+                }
             }
         } else {
             ZStack {
@@ -129,5 +156,100 @@ struct OnboardingView: View {
             }
         }
         .padding()
+    }
+}
+
+struct WorkoutOverlay: View {
+    @ObservedObject var viewModel: TrainrViewModel
+    @Binding var isMinimized: Bool
+    
+    var body: some View {
+        Group {
+            if isMinimized {
+                minimizedView
+            } else {
+                fullView
+            }
+        }
+        .background(
+            RoundedRectangle(cornerRadius: isMinimized ? 30 : 20)
+                .fill(Color(UIColor.secondarySystemBackground))
+                .shadow(color: Color.black.opacity(0.2), radius: 10, x: 0, y: 5)
+        )
+        .padding(.horizontal, 16)
+    }
+    
+    private var fullView: some View {
+        HStack(spacing: 16) {
+            Button(action: { withAnimation(.spring()) { isMinimized = true } }) {
+                Image(systemName: "minus.circle.fill")
+                    .foregroundColor(.secondary)
+                    .font(.title3)
+            }
+            
+            HStack(spacing: 8) {
+                Image(systemName: "stopwatch.fill")
+                    .foregroundColor(.blue)
+                Text(viewModel.formatTime(viewModel.elapsedTime))
+                    .font(.system(.body, design: .monospaced).bold())
+            }
+            
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Active Workout")
+                    .font(.caption2)
+                    .foregroundColor(.secondary)
+                Text(viewModel.activeDay?.name ?? "Workout")
+                    .font(.caption.bold())
+                    .lineLimit(1)
+            }
+            
+            Spacer()
+            
+            Button(action: {
+                withAnimation {
+                    viewModel.finishWorkout()
+                }
+            }) {
+                Text("Finish")
+                    .font(.caption.bold())
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 8)
+                    .background(Color.green)
+                    .cornerRadius(12)
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+    }
+    
+    private var minimizedView: some View {
+        HStack(spacing: 12) {
+            Button(action: { withAnimation(.spring()) { isMinimized = false } }) {
+                Image(systemName: "plus.circle.fill")
+                    .foregroundColor(.blue)
+                    .font(.title3)
+            }
+            
+            HStack(spacing: 4) {
+                Image(systemName: "stopwatch.fill")
+                    .foregroundColor(.blue)
+                    .font(.caption)
+                Text(viewModel.formatTime(viewModel.elapsedTime))
+                    .font(.system(.caption, design: .monospaced).bold())
+            }
+            
+            Button(action: {
+                withAnimation {
+                    viewModel.finishWorkout()
+                }
+            }) {
+                Image(systemName: "checkmark.circle.fill")
+                    .foregroundColor(.green)
+                    .font(.title3)
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
     }
 }

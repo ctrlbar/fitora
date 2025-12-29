@@ -2,44 +2,71 @@ import SwiftUI
 
 struct AddExerciseView: View {
     @ObservedObject var viewModel: TrainrViewModel
-    var routine: Routine
-    var day: WorkoutDay
+    @StateObject private var exerciseViewModel = ExerciseViewModel()
+    let routineID: UUID
+    let dayID: UUID
     @Binding var isPresented: Bool
     var onAdd: () -> Void
     
-    @State private var searchText = ""
+    private var routine: Routine? {
+        viewModel.routines.first(where: { $0.id == routineID })
+    }
     
-    let exercises = ExerciseData.allExercises
-    
-    var filteredExercises: [String] {
-        if searchText.isEmpty {
-            return exercises
-        } else {
-            return exercises.filter { $0.localizedCaseInsensitiveContains(searchText) }
-        }
+    private var day: WorkoutDay? {
+        routine?.days.first(where: { $0.id == dayID })
     }
     
     var body: some View {
         NavigationView {
-            List(filteredExercises, id: \.self) { exerciseName in
-                Button(action: {
-                    viewModel.addExercise(to: day, in: routine, exerciseName: exerciseName)
-                    onAdd()
-                    isPresented = false
-                }) {
-                    HStack {
-                        Text(exerciseName)
-                        Spacer()
-                        Text(ExerciseData.targetFor(exerciseName))
-                            .font(.caption)
-                            .foregroundColor(.gray)
+            Group {
+                if exerciseViewModel.isLoading {
+                    ProgressView("Loading exercises...")
+                } else {
+                    List(exerciseViewModel.filteredExercises) { exercise in
+                        Button(action: {
+                            if let day = day, let routine = routine {
+                                let newExercise = Exercise(
+                                    name: exercise.name,
+                                    category: exercise.category,
+                                    target: exercise.primaryMuscles.first,
+                                    isExpanded: true,
+                                    imagePaths: exercise.images
+                                )
+                                viewModel.addExercise(to: day, in: routine, exercise: newExercise)
+                                onAdd()
+                                isPresented = false
+                            }
+                        }) {
+                            HStack {
+                                if let url = exercise.thumbnailURL {
+                                    AsyncImage(url: url) { image in
+                                        image.resizable().aspectRatio(contentMode: .fill)
+                                    } placeholder: {
+                                        Color.gray.opacity(0.2)
+                                    }
+                                    .frame(width: 40, height: 40)
+                                    .cornerRadius(5)
+                                }
+                                
+                                VStack(alignment: .leading) {
+                                    Text(exercise.name)
+                                        .font(.headline)
+                                    Text(exercise.primaryMuscles.joined(separator: ", "))
+                                        .font(.caption)
+                                        .foregroundColor(.gray)
+                                }
+                            }
+                        }
                     }
                 }
             }
-            .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .always))
+            .searchable(text: $exerciseViewModel.searchText, placement: .navigationBarDrawer(displayMode: .always))
             .navigationTitle("Add Exercise")
             .toolbar {
                 Button("Cancel") { isPresented = false }
+            }
+            .task {
+                await exerciseViewModel.loadExercises()
             }
         }
     }

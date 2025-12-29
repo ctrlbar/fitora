@@ -1,161 +1,97 @@
 import Foundation
 
 struct ExerciseData {
-    static let allExercises = [
-        // Chest
-        "Bench Press", "Incline Bench Press", "Dumbbell Bench Press", "Incline Dumbbell Press",
-        "Chest Fly (Machine or DB)", "Push-Up", "Weighted Push-Up", "Dips", "Weighted Dips",
-        
-        // Back
-        "Pull-Up", "Weighted Pull-Up", "Chin-Up", "Weighted Chin-Up", "Lat Pulldown",
-        "Barbell Row", "Dumbbell Row", "Chest-Supported Row", "Seated Cable Row",
-        "T-Bar Row", "Inverted Row",
-        
-        // Shoulders
-        "Overhead Press", "Dumbbell Shoulder Press", "Handstand Push-Up", "Lateral Raise",
-        "Front Raise", "Rear Delt Fly", "Face Pull",
-        
-        // Quads
-        "Squat", "Front Squat", "Hack Squat", "Leg Press", "Goblet Squat",
-        "Bulgarian Split Squat", "Lunges", "Step-Ups", "Leg Extension",
-        
-        // Hamstrings & Glutes
-        "Deadlift", "Romanian Deadlift", "Dumbbell Romanian Deadlift", "Hip Thrust",
-        "Lying Leg Curl", "Seated Leg Curl",
-        
-        // Biceps
-        "Barbell Curl", "Dumbbell Curl", "Hammer Curl", "Preacher Curl", "Chin-Up (Underhand)",
-        
-        // Triceps
-        "Close-Grip Bench Press", "Skull Crushers", "Cable Pushdown", "Overhead Tricep Extension",
-        "Dips (Upright)", "Tricep Extension", "Tricep Dips",
-        
-        // Core
-        "Plank", "Hanging Leg Raise", "Weighted Hanging Leg Raise", "Cable Crunch", "Ab Wheel Rollout", "Hanging Leg Raises",
-        
-        // Calves
-        "Standing Calf Raise", "Seated Calf Raise",
-        
-        // Carries & Conditioning
-        "Farmer Carry", "Weighted Carry", "Sled Push"
-    ].sorted()
-    
-    static let targets: [String: String] = [
-        // Chest
-        "Bench Press": "Chest", "Incline Bench Press": "Upper Chest", "Dumbbell Bench Press": "Chest",
-        "Incline Dumbbell Press": "Upper Chest", "Chest Fly (Machine or DB)": "Chest",
-        "Push-Up": "Chest", "Weighted Push-Up": "Chest", "Dips": "Chest", "Weighted Dips": "Chest",
-        
-        // Back
-        "Pull-Up": "Lats", "Weighted Pull-Up": "Lats", "Chin-Up": "Lats", "Weighted Chin-Up": "Lats",
-        "Lat Pulldown": "Lats", "Barbell Row": "Mid Back", "Dumbbell Row": "Back",
-        "Chest-Supported Row": "Mid Back", "Seated Cable Row": "Back", "T-Bar Row": "Mid Back",
-        "Inverted Row": "Back",
-        
-        // Shoulders
-        "Overhead Press": "Shoulders", "Dumbbell Shoulder Press": "Shoulders",
-        "Handstand Push-Up": "Shoulders", "Lateral Raise": "Side Delts", "Front Raise": "Front Delts",
-        "Rear Delt Fly": "Rear Delts", "Face Pull": "Rear Delts",
-        
-        // Quads
-        "Squat": "Quads", "Front Squat": "Quads", "Hack Squat": "Quads", "Leg Press": "Quads",
-        "Goblet Squat": "Quads", "Bulgarian Split Squat": "Quads", "Lunges": "Quads",
-        "Step-Ups": "Quads", "Leg Extension": "Quads",
-        
-        // Hamstrings & Glutes
-        "Deadlift": "Posterior Chain", "Romanian Deadlift": "Hamstrings",
-        "Dumbbell Romanian Deadlift": "Hamstrings", "Hip Thrust": "Glutes",
-        "Lying Leg Curl": "Hamstrings", "Seated Leg Curl": "Hamstrings",
-        
-        // Biceps
-        "Barbell Curl": "Biceps", "Dumbbell Curl": "Biceps", "Hammer Curl": "Biceps",
-        "Preacher Curl": "Biceps", "Chin-Up (Underhand)": "Biceps",
-        
-        // Triceps
-        "Close-Grip Bench Press": "Triceps", "Skull Crushers": "Triceps", "Cable Pushdown": "Triceps",
-        "Overhead Tricep Extension": "Triceps", "Dips (Upright)": "Triceps", "Tricep Extension": "Triceps", "Tricep Dips": "Triceps",
-        
-        // Core
-        "Plank": "Core", "Hanging Leg Raise": "Core", "Weighted Hanging Leg Raise": "Core",
-        "Cable Crunch": "Core", "Ab Wheel Rollout": "Core", "Hanging Leg Raises": "Core",
-        
-        // Calves
-        "Standing Calf Raise": "Calves", "Seated Calf Raise": "Calves",
-        
-        // Carries & Conditioning
-        "Farmer Carry": "Grip / Core", "Weighted Carry": "Grip / Core", "Sled Push": "Conditioning"
-    ]
-    
-    static func targetFor(_ exercise: String) -> String {
-        return targets[exercise] ?? "General"
-    }
-    
     static var sampleRoutines: [Routine] {
-        // Removed notes as requested
+        let warmUpNote = "Choose a light weight to warm up your muscles."
+        let workingNote = "Choose a manageable weight that feels a little difficult."
+        let failureNote = "Choose a weight that's heavy and push to failure while maintaining proper form."
+        
         let standardSets = [
-            WorkoutSet(reps: 8, weight: 0, type: .warmUp),
-            WorkoutSet(reps: 8, weight: 0, type: .working),
-            WorkoutSet(reps: 8, weight: 0, type: .failure)
+            WorkoutSet(reps: 8, weight: 0, type: .warmUp, notes: warmUpNote),
+            WorkoutSet(reps: 8, weight: 0, type: .working, notes: workingNote),
+            WorkoutSet(reps: 8, weight: 0, type: .failure, notes: failureNote)
         ]
         
         // Push Day
         let pushExercises = [
-            Exercise(name: "Bench Press", category: "Chest", target: "Chest", sets: standardSets),
-            Exercise(name: "Incline Dumbbell Press", category: "Chest", target: "Upper Chest", sets: standardSets),
-            Exercise(name: "Overhead Press", category: "Shoulders", target: "Shoulders", sets: standardSets),
-            Exercise(name: "Lateral Raise", category: "Shoulders", target: "Side Delts", sets: standardSets),
-            Exercise(name: "Tricep Extension", category: "Triceps", target: "Triceps", sets: standardSets),
-            Exercise(name: "Tricep Dips", category: "Triceps", target: "Triceps", sets: [WorkoutSet(reps: 8, weight: 0, type: .working), WorkoutSet(reps: 8, weight: 0, type: .failure)])
+            Exercise(name: "Barbell Bench Press - Medium Grip", category: "strength", target: "Chest", sets: standardSets, imagePaths: ["Barbell_Bench_Press_-_Medium_Grip/0.jpg", "Barbell_Bench_Press_-_Medium_Grip/1.jpg"]),
+            Exercise(name: "Incline Dumbbell Press", category: "strength", target: "Upper Chest", sets: standardSets, imagePaths: ["Incline_Dumbbell_Press/0.jpg", "Incline_Dumbbell_Press/1.jpg"]),
+            Exercise(name: "Barbell Shoulder Press", category: "strength", target: "Shoulders", sets: standardSets, imagePaths: ["Barbell_Shoulder_Press/0.jpg", "Barbell_Shoulder_Press/1.jpg"]),
+            Exercise(name: "Side Lateral Raise", category: "strength", target: "Side Delts", sets: standardSets, imagePaths: ["Side_Lateral_Raise/0.jpg", "Side_Lateral_Raise/1.jpg"]),
+            Exercise(name: "Triceps Pushdown - V-Bar Attachment", category: "strength", target: "Triceps", sets: standardSets, imagePaths: ["Triceps_Pushdown_-_V-Bar_Attachment/0.jpg", "Triceps_Pushdown_-_V-Bar_Attachment/1.jpg"]),
+            Exercise(name: "Dips - Triceps Version", category: "strength", target: "Triceps", sets: [
+                WorkoutSet(reps: 8, weight: 0, type: .working, notes: workingNote),
+                WorkoutSet(reps: 8, weight: 0, type: .failure, notes: failureNote)
+            ], imagePaths: ["Dips_-_Triceps_Version/0.jpg", "Dips_-_Triceps_Version/1.jpg"])
         ]
         
         // Pull Day
         let pullExercises = [
-            Exercise(name: "Lat Pulldown", category: "Back", target: "Lats", sets: standardSets),
-            Exercise(name: "Seated Cable Row", category: "Back", target: "Back", sets: standardSets),
-            Exercise(name: "T-Bar Row", category: "Back", target: "Mid Back", sets: standardSets),
-            Exercise(name: "Dumbbell Curl", category: "Biceps", target: "Biceps", sets: [WorkoutSet(reps: 8, weight: 0, type: .working), WorkoutSet(reps: 8, weight: 0, type: .failure)]),
-            Exercise(name: "Hammer Curl", category: "Biceps", target: "Biceps", sets: [WorkoutSet(reps: 8, weight: 0, type: .working), WorkoutSet(reps: 8, weight: 0, type: .failure)])
+            Exercise(name: "Wide-Grip Lat Pulldown", category: "strength", target: "Lats", sets: standardSets, imagePaths: ["Wide-Grip_Lat_Pulldown/0.jpg", "Wide-Grip_Lat_Pulldown/1.jpg"]),
+            Exercise(name: "Seated Cable Rows", category: "strength", target: "Back", sets: standardSets, imagePaths: ["Seated_Cable_Rows/0.jpg", "Seated_Cable_Rows/1.jpg"]),
+            Exercise(name: "Bent Over Barbell Row", category: "strength", target: "Mid Back", sets: standardSets, imagePaths: ["Bent_Over_Barbell_Row/0.jpg", "Bent_Over_Barbell_Row/1.jpg"]),
+            Exercise(name: "Dumbbell Bicep Curl", category: "strength", target: "Biceps", sets: [
+                WorkoutSet(reps: 8, weight: 0, type: .working, notes: workingNote),
+                WorkoutSet(reps: 8, weight: 0, type: .failure, notes: failureNote)
+            ], imagePaths: ["Dumbbell_Bicep_Curl/0.jpg", "Dumbbell_Bicep_Curl/1.jpg"]),
+            Exercise(name: "Alternate Hammer Curl", category: "strength", target: "Biceps", sets: [
+                WorkoutSet(reps: 8, weight: 0, type: .working, notes: workingNote),
+                WorkoutSet(reps: 8, weight: 0, type: .failure, notes: failureNote)
+            ], imagePaths: ["Alternate_Hammer_Curl/0.jpg", "Alternate_Hammer_Curl/1.jpg"])
         ]
         
         // Legs Day
         let legsExercises = [
-            Exercise(name: "Hack Squat", category: "Legs", target: "Quads", sets: [
-                WorkoutSet(reps: 8, weight: 0, type: .warmUp),
-                WorkoutSet(reps: 8, weight: 0, type: .working),
-                WorkoutSet(reps: 8, weight: 0, type: .working),
-                WorkoutSet(reps: 8, weight: 0, type: .failure)
-            ]),
-            Exercise(name: "Romanian Deadlift", category: "Legs", target: "Hamstrings", sets: standardSets),
-            Exercise(name: "Seated Leg Curl", category: "Legs", target: "Hamstrings", sets: standardSets),
-            Exercise(name: "Leg Extension", category: "Legs", target: "Quads", sets: standardSets)
+            Exercise(name: "Barbell Squat", category: "strength", target: "Quads", sets: [
+                WorkoutSet(reps: 8, weight: 0, type: .warmUp, notes: warmUpNote),
+                WorkoutSet(reps: 8, weight: 0, type: .working, notes: workingNote),
+                WorkoutSet(reps: 8, weight: 0, type: .working, notes: workingNote),
+                WorkoutSet(reps: 8, weight: 0, type: .failure, notes: failureNote)
+            ], imagePaths: ["Barbell_Squat/0.jpg", "Barbell_Squat/1.jpg"]),
+            Exercise(name: "Romanian Deadlift", category: "strength", target: "Hamstrings", sets: standardSets, imagePaths: ["Romanian_Deadlift/0.jpg", "Romanian_Deadlift/1.jpg"]),
+            Exercise(name: "Seated Leg Curl", category: "strength", target: "Hamstrings", sets: standardSets, imagePaths: ["Seated_Leg_Curl/0.jpg", "Seated_Leg_Curl/1.jpg"]),
+            Exercise(name: "Leg Extensions", category: "strength", target: "Quads", sets: standardSets, imagePaths: ["Leg_Extensions/0.jpg", "Leg_Extensions/1.jpg"])
         ]
         
         // Full Body Day (Specific)
         let fullBodyExercises = [
-            Exercise(name: "Hack Squat", category: "Legs", target: "Quads", sets: [
-                WorkoutSet(reps: 6, weight: 0, type: .working), WorkoutSet(reps: 6, weight: 0, type: .working), WorkoutSet(reps: 6, weight: 0, type: .working)
-            ]),
-            Exercise(name: "Romanian Deadlift", category: "Legs", target: "Hamstrings", sets: [
-                WorkoutSet(reps: 8, weight: 0, type: .working), WorkoutSet(reps: 8, weight: 0, type: .working), WorkoutSet(reps: 8, weight: 0, type: .working)
-            ]),
-            Exercise(name: "Barbell Bench Press", category: "Chest", target: "Chest", sets: [
-                WorkoutSet(reps: 6, weight: 0, type: .working), WorkoutSet(reps: 6, weight: 0, type: .working), WorkoutSet(reps: 6, weight: 0, type: .working)
-            ]),
-            Exercise(name: "Chest-Supported Row", category: "Back", target: "Mid Back", sets: [
-                WorkoutSet(reps: 8, weight: 0, type: .working), WorkoutSet(reps: 8, weight: 0, type: .working), WorkoutSet(reps: 8, weight: 0, type: .working)
-            ]),
-            Exercise(name: "Overhead Dumbbell Press", category: "Shoulders", target: "Shoulders", sets: [
-                WorkoutSet(reps: 8, weight: 0, type: .working), WorkoutSet(reps: 8, weight: 0, type: .working)
-            ]),
-            Exercise(name: "Lat Pulldown", category: "Back", target: "Lats", sets: [
-                WorkoutSet(reps: 10, weight: 0, type: .working), WorkoutSet(reps: 10, weight: 0, type: .working)
-            ]),
-            Exercise(name: "Dumbbell Lateral Raises", category: "Shoulders", target: "Side Delts", sets: [
-                WorkoutSet(reps: 15, weight: 0, type: .working), WorkoutSet(reps: 15, weight: 0, type: .working)
-            ]),
-            Exercise(name: "Hanging Leg Raises", category: "Core", target: "Core", sets: [
-                WorkoutSet(reps: 12, weight: 0, type: .working), WorkoutSet(reps: 12, weight: 0, type: .working), WorkoutSet(reps: 12, weight: 0, type: .working)
-            ])
+            Exercise(name: "Barbell Squat", category: "strength", target: "Quads", sets: [
+                WorkoutSet(reps: 6, weight: 0, type: .working, notes: workingNote),
+                WorkoutSet(reps: 6, weight: 0, type: .working, notes: workingNote),
+                WorkoutSet(reps: 6, weight: 0, type: .working, notes: workingNote)
+            ], imagePaths: ["Barbell_Squat/0.jpg", "Barbell_Squat/1.jpg"]),
+            Exercise(name: "Romanian Deadlift", category: "strength", target: "Hamstrings", sets: [
+                WorkoutSet(reps: 8, weight: 0, type: .working, notes: workingNote),
+                WorkoutSet(reps: 8, weight: 0, type: .working, notes: workingNote),
+                WorkoutSet(reps: 8, weight: 0, type: .working, notes: workingNote)
+            ], imagePaths: ["Romanian_Deadlift/0.jpg", "Romanian_Deadlift/1.jpg"]),
+            Exercise(name: "Barbell Bench Press - Medium Grip", category: "strength", target: "Chest", sets: [
+                WorkoutSet(reps: 6, weight: 0, type: .working, notes: workingNote),
+                WorkoutSet(reps: 6, weight: 0, type: .working, notes: workingNote),
+                WorkoutSet(reps: 6, weight: 0, type: .working, notes: workingNote)
+            ], imagePaths: ["Barbell_Bench_Press_-_Medium_Grip/0.jpg", "Barbell_Bench_Press_-_Medium_Grip/1.jpg"]),
+            Exercise(name: "Seated Cable Rows", category: "strength", target: "Mid Back", sets: [
+                WorkoutSet(reps: 8, weight: 0, type: .working, notes: workingNote),
+                WorkoutSet(reps: 8, weight: 0, type: .working, notes: workingNote),
+                WorkoutSet(reps: 8, weight: 0, type: .working, notes: workingNote)
+            ], imagePaths: ["Seated_Cable_Rows/0.jpg", "Seated_Cable_Rows/1.jpg"]),
+            Exercise(name: "Barbell Shoulder Press", category: "strength", target: "Shoulders", sets: [
+                WorkoutSet(reps: 8, weight: 0, type: .working, notes: workingNote),
+                WorkoutSet(reps: 8, weight: 0, type: .working, notes: workingNote)
+            ], imagePaths: ["Barbell_Shoulder_Press/0.jpg", "Barbell_Shoulder_Press/1.jpg"]),
+            Exercise(name: "Wide-Grip Lat Pulldown", category: "strength", target: "Lats", sets: [
+                WorkoutSet(reps: 10, weight: 0, type: .working, notes: workingNote),
+                WorkoutSet(reps: 10, weight: 0, type: .working, notes: workingNote)
+            ], imagePaths: ["Wide-Grip_Lat_Pulldown/0.jpg", "Wide-Grip_Lat_Pulldown/1.jpg"]),
+            Exercise(name: "Side Lateral Raise", category: "strength", target: "Side Delts", sets: [
+                WorkoutSet(reps: 15, weight: 0, type: .working, notes: workingNote),
+                WorkoutSet(reps: 15, weight: 0, type: .working, notes: workingNote)
+            ], imagePaths: ["Side_Lateral_Raise/0.jpg", "Side_Lateral_Raise/1.jpg"]),
+            Exercise(name: "Hanging Leg Raise", category: "strength", target: "Core", sets: [
+                WorkoutSet(reps: 12, weight: 0, type: .working, notes: workingNote),
+                WorkoutSet(reps: 12, weight: 0, type: .working, notes: workingNote),
+                WorkoutSet(reps: 12, weight: 0, type: .working, notes: workingNote)
+            ], imagePaths: ["Hanging_Leg_Raise/0.jpg", "Hanging_Leg_Raise/1.jpg"])
         ]
         
         return [
@@ -178,5 +114,6 @@ struct ExerciseData {
                 isCustom: false
             )
         ]
+        
     }
 }

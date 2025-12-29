@@ -2,139 +2,313 @@ import SwiftUI
 
 struct RoutineDetailView: View {
     @ObservedObject var viewModel: TrainrViewModel
-    @State var routine: Routine
-    @State var day: WorkoutDay
+    let routineID: UUID
+    let dayID: UUID
+    
     @State private var showingAddExercise = false
     @State private var showingCopyAlert = false
     @State private var renamingExercise: Exercise?
     @State private var newName = ""
+    @State private var showingTimerPopup = false
+    @State private var countdownTime: TimeInterval = 60
+    @State private var isTimerRunning = false
+    @State private var countdownTimer: Timer?
     @Environment(\.presentationMode) var presentationMode
     
+    private var routine: Routine? {
+        viewModel.routines.first(where: { $0.id == routineID })
+    }
+    
+    private var day: WorkoutDay? {
+        routine?.days.first(where: { $0.id == dayID })
+    }
+    
     var body: some View {
-        ZStack {
-            Color(UIColor.systemGroupedBackground).ignoresSafeArea()
-            
-            ScrollView {
-                VStack(spacing: 24) {
-                    // Header Section
-                    VStack(spacing: 8) {
-                        if !routine.isCustom && !routine.description.isEmpty {
-                            Text(routine.description)
-                                .font(.subheadline)
-                                .foregroundColor(.secondary)
-                                .multilineTextAlignment(.center)
-                                .padding(.horizontal, 32)
-                        }
-                        
-                        if !routine.isCustom {
-                            Button(action: {
-                                viewModel.copyRoutine(routine)
-                                showingCopyAlert = true
-                            }) {
-                                HStack {
-                                    Image(systemName: "doc.on.doc.fill")
-                                    Text("Add to My Routines")
-                                }
-                                .font(.subheadline.bold())
-                                .foregroundColor(.white)
-                                .padding(.vertical, 12)
-                                .padding(.horizontal, 24)
-                                .background(LinearGradient(colors: [.blue, .blue.opacity(0.8)], startPoint: .topLeading, endPoint: .bottomTrailing))
-                                .cornerRadius(100)
-                                .shadow(color: .blue.opacity(0.3), radius: 10, x: 0, y: 5)
-                            }
-                            .padding(.top, 8)
-                            .alert(isPresented: $showingCopyAlert) {
-                                Alert(title: Text("Success"), message: Text("Program added to My Routines"), dismissButton: .default(Text("OK")))
-                            }
-                        }
-                    }
-                    .padding(.top, 10)
+        Group {
+            if let routine = routine, let day = day {
+                ZStack {
+                    Color(UIColor.systemGroupedBackground).ignoresSafeArea()
                     
-                    // Exercises List
-                    VStack(spacing: 16) {
-                        ForEach(day.exercises.indices, id: \.self) { index in
-                            ExerciseCard(
-                                viewModel: viewModel,
-                                routine: routine,
-                                day: day,
-                                exercise: $day.exercises[index],
-                                onUpdate: {
-                                    viewModel.updateExercise(day.exercises[index], in: day, of: routine)
-                                },
-                                onDelete: {
-                                    viewModel.deleteExercise(at: IndexSet(integer: index), from: day, in: routine)
-                                    refreshData()
-                                },
-                                onRename: {
-                                    newName = day.exercises[index].name
-                                    renamingExercise = day.exercises[index]
+                    ScrollView {
+                        VStack(spacing: 24) {
+                            // Header Section
+                            VStack(spacing: 8) {
+                                if !routine.isCustom && !routine.description.isEmpty {
+                                    Text(routine.description)
+                                        .font(.subheadline)
+                                        .foregroundColor(.secondary)
+                                        .multilineTextAlignment(.center)
+                                        .padding(.horizontal, 32)
+                                        .fixedSize(horizontal: false, vertical: true)
                                 }
-                            )
-                        }
-                    }
-                    
-                    // Action Buttons
-                    if routine.isCustom {
-                        VStack(spacing: 12) {
-                            Button(action: { showingAddExercise = true }) {
-                                HStack {
-                                    Image(systemName: "plus.circle.fill")
-                                    Text("Add Exercise")
+                                
+                                if !routine.isCustom {
+                                    Button(action: {
+                                        viewModel.copyRoutine(routine)
+                                        showingCopyAlert = true
+                                    }) {
+                                        HStack {
+                                            Image(systemName: "doc.on.doc.fill")
+                                            Text("Add to My Routines")
+                                        }
+                                        .font(.subheadline.bold())
+                                        .foregroundColor(.white)
+                                        .padding(.vertical, 16)
+                                        .padding(.horizontal, 32)
+                                        .background(LinearGradient(colors: [.blue, .blue.opacity(0.8)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                                        .cornerRadius(16)
+                                        .shadow(color: .blue.opacity(0.3), radius: 10, x: 0, y: 5)
+                                    }
+                                    .padding(.top, 8)
+                                    .alert(isPresented: $showingCopyAlert) {
+                                        Alert(title: Text("Success"), message: Text("Program added to My Routines"), dismissButton: .default(Text("OK")))
+                                    }
                                 }
-                                .font(.headline)
-                                .frame(maxWidth: .infinity)
-                                .padding()
-                                .background(Color.blue.opacity(0.1))
-                                .foregroundColor(.blue)
-                                .cornerRadius(16)
+                            }
+                            .padding(.top, 10)
+                            
+                            // Exercises List
+                            LazyVStack(spacing: 24) {
+                                ForEach(day.exercises.indices, id: \.self) { index in
+                                    ExerciseCard(
+                                        viewModel: viewModel,
+                                        routine: routine,
+                                        day: day,
+                                        exercise: Binding(
+                                            get: { day.exercises[index] },
+                                            set: { viewModel.updateExercise($0, in: day, of: routine) }
+                                        ),
+                                        onUpdate: {
+                                            // Handled by binding set
+                                        },
+                                        onDelete: {
+                                            viewModel.deleteExercise(at: IndexSet(integer: index), from: day, in: routine)
+                                        },
+                                        onRename: {
+                                            newName = day.exercises[index].name
+                                            renamingExercise = day.exercises[index]
+                                        }
+                                    )
+                                }
                             }
                             
-                            Button(action: {
-                                viewModel.logWorkout(routine: routine, day: day)
-                                presentationMode.wrappedValue.dismiss()
-                            }) {
-                                Text("Finish Workout")
-                                    .font(.headline)
-                                    .frame(maxWidth: .infinity)
-                                    .padding()
-                                    .background(LinearGradient(colors: [.green, .green.opacity(0.8)], startPoint: .topLeading, endPoint: .bottomTrailing))
-                                    .foregroundColor(.white)
-                                    .cornerRadius(16)
-                                    .shadow(color: .green.opacity(0.2), radius: 10, x: 0, y: 5)
+                            // Action Buttons
+                            if routine.isCustom {
+                                VStack(spacing: 12) {
+                                    if !viewModel.isWorkoutInProgress {
+                                        Button(action: {
+                                            viewModel.startWorkout(routine: routine, day: day)
+                                        }) {
+                                            HStack {
+                                                Image(systemName: "play.circle.fill")
+                                                Text("Start Workout")
+                                            }
+                                            .font(.headline)
+                                            .frame(maxWidth: .infinity)
+                                            .padding(.vertical, 18)
+                                            .background(LinearGradient(colors: [.blue, .blue.opacity(0.8)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                                            .foregroundColor(.white)
+                                            .cornerRadius(20)
+                                            .shadow(color: .blue.opacity(0.2), radius: 10, x: 0, y: 5)
+                                        }
+                                    }
+                                    
+                                    Button(action: { showingAddExercise = true }) {
+                                        HStack {
+                                            Image(systemName: "plus.circle.fill")
+                                            Text("Add Exercise")
+                                        }
+                                        .font(.headline)
+                                        .frame(maxWidth: .infinity)
+                                        .padding(.vertical, 18)
+                                        .background(Color.blue.opacity(0.1))
+                                        .foregroundColor(.blue)
+                                        .cornerRadius(20)
+                                    }
+                                    
+                                    if viewModel.isWorkoutInProgress && viewModel.activeDay?.id == day.id {
+                                        Button(action: {
+                                            viewModel.finishWorkout()
+                                            presentationMode.wrappedValue.dismiss()
+                                        }) {
+                                            Text("Finish Workout")
+                                                .font(.headline)
+                                                .frame(maxWidth: .infinity)
+                                                .padding(.vertical, 18)
+                                                .background(LinearGradient(colors: [.green, .green.opacity(0.8)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                                                .foregroundColor(.white)
+                                                .cornerRadius(20)
+                                                .shadow(color: .green.opacity(0.2), radius: 10, x: 0, y: 5)
+                                        }
+                                    }
+                                }
+                                .padding(.horizontal)
+                                .padding(.bottom, 30)
                             }
                         }
-                        .padding(.horizontal)
-                        .padding(.bottom, 30)
                     }
                 }
-            }
-        }
-        .navigationTitle(day.name)
-        .navigationBarTitleDisplayMode(.large)
-        .sheet(isPresented: $showingAddExercise) {
-            AddExerciseView(viewModel: viewModel, routine: routine, day: day, isPresented: $showingAddExercise) {
-                refreshData()
-            }
-        }
-        .sheet(item: $renamingExercise) { exercise in
-            RenameSheet(title: "Rename Exercise", name: $newName) {
-                viewModel.renameExercise(exercise, in: day, of: routine, to: newName)
-                refreshData()
+                .navigationTitle(day.name)
+                .navigationBarTitleDisplayMode(.large)
+                .sheet(isPresented: $showingAddExercise) {
+                    AddExerciseView(viewModel: viewModel, routineID: routine.id, dayID: day.id, isPresented: $showingAddExercise) {
+                        // Refresh handled by view model observation
+                    }
+                }
+                .sheet(item: $renamingExercise) { exercise in
+                    RenameSheet(title: "Rename Exercise", name: $newName) {
+                        viewModel.renameExercise(exercise, in: day, of: routine, to: newName)
+                    }
+                }
+                .toolbar {
+                    if viewModel.isWorkoutInProgress && viewModel.activeDay?.id == day.id {
+                        ToolbarItem(placement: .principal) {
+                            HStack(spacing: 8) {
+                                Image(systemName: "stopwatch")
+                                    .foregroundColor(.blue)
+                                Text(viewModel.formatTime(viewModel.elapsedTime))
+                                    .font(.system(.body, design: .monospaced).bold())
+                            }
+                        }
+                        
+                        ToolbarItem(placement: .navigationBarTrailing) {
+                            HStack(spacing: 16) {
+                                Button(action: { showingTimerPopup = true }) {
+                                    Image(systemName: "timer")
+                                        .foregroundColor(.blue)
+                                }
+                                .popover(isPresented: $showingTimerPopup) {
+                                    TimerPopupView(countdownTime: $countdownTime, isTimerRunning: $isTimerRunning, startTimer: startCountdown)
+                                        .frame(width: 250, height: 300)
+                                }
+                                
+                                Button("Finish") {
+                                    viewModel.finishWorkout()
+                                    presentationMode.wrappedValue.dismiss()
+                                }
+                                .font(.headline)
+                                .foregroundColor(.green)
+                            }
+                        }
+                    }
+                }
+            } else {
+                Text("Routine not found")
+                    .foregroundColor(.secondary)
             }
         }
         .onAppear {
-            refreshData()
+            if viewModel.isWorkoutInProgress && viewModel.activeDay?.id == dayID {
+                viewModel.isViewingActiveWorkout = true
+            }
+        }
+        .onDisappear {
+            viewModel.isViewingActiveWorkout = false
         }
     }
     
-    func refreshData() {
-        if let updatedRoutine = viewModel.routines.first(where: { $0.id == routine.id }) {
-            self.routine = updatedRoutine
-            if let updatedDay = updatedRoutine.days.first(where: { $0.id == day.id }) {
-                self.day = updatedDay
+    private func startCountdown() {
+        isTimerRunning = true
+        countdownTimer?.invalidate()
+        countdownTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in
+            if countdownTime > 0 {
+                countdownTime -= 1
+            } else {
+                isTimerRunning = false
+                countdownTimer?.invalidate()
             }
         }
+    }
+}
+
+struct TimerPopupView: View {
+    @Binding var countdownTime: TimeInterval
+    @Binding var isTimerRunning: Bool
+    var startTimer: () -> Void
+    @State private var customSeconds = ""
+    
+    var body: some View {
+        VStack(spacing: 20) {
+            Text("Rest Timer")
+                .font(.headline)
+            
+            if isTimerRunning {
+                Text(formatTime(countdownTime))
+                    .font(.system(size: 40, weight: .bold, design: .monospaced))
+                    .foregroundColor(.blue)
+                
+                Button("Stop") {
+                    isTimerRunning = false
+                }
+                .foregroundColor(.red)
+            } else {
+                VStack(spacing: 12) {
+                    Picker("Time", selection: $countdownTime) {
+                        ForEach([30, 45, 60, 90, 120, 180], id: \.self) { time in
+                            Text("\(Int(time))s").tag(TimeInterval(time))
+                        }
+                    }
+                    .pickerStyle(WheelPickerStyle())
+                    .frame(height: 100)
+                    
+                    HStack(spacing: 12) {
+                        TextField("Custom (s)", text: $customSeconds)
+                            .padding(10)
+                            .background(Color(UIColor.secondarySystemBackground))
+                            .cornerRadius(10)
+                            .keyboardType(.numberPad)
+                            .frame(width: 120)
+                        
+                        Button(action: {
+                            if let secs = Double(customSeconds) {
+                                withAnimation {
+                                    countdownTime = secs
+                                    customSeconds = ""
+                                }
+                            }
+                        }) {
+                            Text("Set")
+                                .fontWeight(.bold)
+                                .foregroundColor(.white)
+                                .padding(.horizontal, 16)
+                                .padding(.vertical, 10)
+                                .background(Color.blue)
+                                .cornerRadius(10)
+                        }
+                    }
+                }
+                
+                Button("Start Timer") {
+                    startTimer()
+                }
+                .padding()
+                .frame(maxWidth: .infinity)
+                .background(Color.blue)
+                .foregroundColor(.white)
+                .cornerRadius(10)
+            }
+            
+            Divider()
+            
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Stopwatch")
+                    .font(.caption.bold())
+                    .foregroundColor(.secondary)
+                HStack {
+                    Image(systemName: "stopwatch")
+                    Text("Running in background")
+                        .font(.caption)
+                }
+                .foregroundColor(.secondary)
+            }
+        }
+        .padding()
+    }
+    
+    private func formatTime(_ seconds: TimeInterval) -> String {
+        let mins = Int(seconds) / 60
+        let secs = Int(seconds) % 60
+        return String(format: "%02d:%02d", mins, secs)
     }
 }
 
@@ -146,29 +320,66 @@ struct ExerciseCard: View {
     var onUpdate: () -> Void
     var onDelete: () -> Void
     var onRename: () -> Void
+    @State private var showingGallery = false
     
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             // Header
             Button(action: { withAnimation(.spring(response: 0.4, dampingFraction: 0.8)) { exercise.isExpanded.toggle() } }) {
-                HStack(spacing: 16) {
-                    // Muscle Icon
-                    ZStack {
-                        Circle()
-                            .fill(Color.blue.opacity(0.1))
-                            .frame(width: 44, height: 44)
-                        Image(systemName: muscleIcon(for: exercise.target ?? exercise.category))
-                            .foregroundColor(.blue)
-                            .font(.system(size: 20, weight: .semibold))
+                HStack(spacing: 12) {
+                    // Completion Checkbox
+                    if viewModel.isWorkoutInProgress {
+                        Button(action: {
+                            withAnimation {
+                                viewModel.toggleExerciseCompletion(exerciseId: exercise.id)
+                                exercise.isCompleted.toggle()
+                            }
+                        }) {
+                            Image(systemName: exercise.isCompleted ? "checkmark.circle.fill" : "circle")
+                                .font(.system(size: 24))
+                                .foregroundColor(exercise.isCompleted ? .green : .secondary)
+                        }
+                        .buttonStyle(PlainButtonStyle())
+                        .transition(.move(edge: .leading).combined(with: .opacity))
                     }
                     
-                    VStack(alignment: .leading, spacing: 2) {
+                    // Exercise Image
+                    Button(action: { showingGallery = true }) {
+                        ZStack {
+                            if let firstPath = exercise.imagePaths.first,
+                               let encodedPath = firstPath.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed),
+                               let url = URL(string: "https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/\(encodedPath)") {
+                                AsyncImage(url: url) { image in
+                                    image
+                                        .resizable()
+                                        .aspectRatio(contentMode: .fill)
+                                } placeholder: {
+                                    Color.blue.opacity(0.1)
+                                }
+                                .frame(width: 50, height: 50) // Increased size
+                                .clipShape(RoundedRectangle(cornerRadius: 10)) // Changed to rounded rectangle
+                            } else {
+                                RoundedRectangle(cornerRadius: 10)
+                                    .fill(Color.blue.opacity(0.1))
+                                    .frame(width: 50, height: 50)
+                                Image(systemName: muscleIcon(for: exercise.target ?? exercise.category))
+                                    .foregroundColor(.blue)
+                                    .font(.system(size: 24, weight: .semibold))
+                            }
+                        }
+                    }
+                    .buttonStyle(PlainButtonStyle())
+                    
+                    VStack(alignment: .leading, spacing: 4) {
                         Text(exercise.name)
-                            .font(.system(.headline, design: .rounded))
+                            .font(.system(.title3, design: .rounded).bold())
                             .foregroundColor(.primary)
+                            .lineLimit(exercise.isExpanded ? nil : 1)
+                            .minimumScaleFactor(0.8)
+                            .fixedSize(horizontal: false, vertical: true)
                         
                         Text(exercise.target ?? exercise.category)
-                            .font(.caption.bold())
+                            .font(.system(size: 11, weight: .bold, design: .rounded))
                             .padding(.horizontal, 8)
                             .padding(.vertical, 2)
                             .background(Color.blue.opacity(0.1))
@@ -256,6 +467,33 @@ struct ExerciseCard: View {
         .cornerRadius(20)
         .shadow(color: Color.black.opacity(0.05), radius: 10, x: 0, y: 5)
         .padding(.horizontal)
+        .sheet(isPresented: $showingGallery) {
+            NavigationView {
+                TabView {
+                    ForEach(exercise.imagePaths, id: \.self) { path in
+                        if let encodedPath = path.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed),
+                           let url = URL(string: "https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/\(encodedPath)") {
+                            AsyncImage(url: url) { image in
+                                image
+                                    .resizable()
+                                    .aspectRatio(contentMode: .fit)
+                                    .padding()
+                            } placeholder: {
+                                ProgressView()
+                            }
+                        }
+                    }
+                }
+                .tabViewStyle(.page)
+                .navigationTitle(exercise.name)
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .navigationBarTrailing) {
+                        Button("Done") { showingGallery = false }
+                    }
+                }
+            }
+        }
     }
     
     func muscleIcon(for target: String) -> String {

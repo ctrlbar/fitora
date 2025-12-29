@@ -8,7 +8,7 @@ struct HomeView: View {
     var body: some View {
         NavigationView {
             ScrollView {
-                VStack(spacing: 25) {
+                LazyVStack(spacing: 30) { // Increased from 24 for a more open feel
                     // Header
                     HStack {
                         Text("Trainr")
@@ -30,7 +30,7 @@ struct HomeView: View {
                     .padding(.horizontal)
                     
                     // My Routines (Programs) Section
-                    VStack(alignment: .leading, spacing: 15) {
+                    VStack(alignment: .leading, spacing: 15) { // Increased from 10
                         HStack {
                             Text("My Programs")
                                 .font(.title2)
@@ -46,62 +46,10 @@ struct HomeView: View {
                         let customRoutines = viewModel.routines.filter { $0.isCustom }
                         
                         if customRoutines.isEmpty {
-                            VStack(spacing: 10) {
-                                Image(systemName: "figure.strengthtraining.traditional")
-                                    .font(.system(size: 40))
-                                    .foregroundColor(.gray)
-                                Text("No programs created.")
-                                    .foregroundColor(.gray)
-                            }
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 40)
-                            .background(Color(UIColor.secondarySystemBackground))
-                            .cornerRadius(20)
+                            EmptyRoutinesView()
                         } else {
-                            // Inline list of programs
                             ForEach(customRoutines) { routine in
-                                DisclosureGroup(
-                                    content: {
-                                        if routine.days.isEmpty {
-                                            Text("No days added yet.")
-                                                .font(.caption)
-                                                .foregroundColor(.gray)
-                                        } else {
-                                            ForEach(routine.days) { day in
-                                                NavigationLink(destination: RoutineDetailView(viewModel: viewModel, routine: routine, day: day)) {
-                                                    HStack {
-                                                        Text(day.name)
-                                                        Spacer()
-                                                        Image(systemName: "chevron.right")
-                                                            .font(.caption)
-                                                            .foregroundColor(.gray)
-                                                    }
-                                                    .padding(.vertical, 5)
-                                                    .padding(.leading)
-                                                }
-                                            }
-                                        }
-                                    },
-                                    label: {
-                                        HStack {
-                                            VStack(alignment: .leading) {
-                                                Text(routine.name)
-                                                    .font(.headline)
-                                                    .foregroundColor(.primary)
-                                                if !routine.description.isEmpty {
-                                                    Text(routine.description)
-                                                        .font(.caption)
-                                                        .foregroundColor(.gray)
-                                                        .lineLimit(1)
-                                                }
-                                            }
-                                            Spacer()
-                                        }
-                                    }
-                                )
-                                .padding()
-                                .background(Color(UIColor.secondarySystemBackground))
-                                .cornerRadius(15)
+                                RoutineDisclosureGroup(viewModel: viewModel, routine: routine)
                             }
                         }
                     }
@@ -143,6 +91,94 @@ struct HomeView: View {
     }
 }
 
+struct EmptyRoutinesView: View {
+    var body: some View {
+        VStack(spacing: 10) {
+            Image(systemName: "figure.strengthtraining.traditional")
+                .font(.system(size: 40))
+                .foregroundColor(.gray)
+            Text("No programs created.")
+                .foregroundColor(.gray)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 40)
+        .background(Color(UIColor.secondarySystemBackground))
+        .cornerRadius(20)
+    }
+}
+
+struct RoutineDisclosureGroup: View {
+    @ObservedObject var viewModel: TrainrViewModel
+    let routine: Routine
+    @State private var isExpanded = false
+    
+    var body: some View {
+        DisclosureGroup(
+            isExpanded: $isExpanded,
+            content: {
+                if routine.days.isEmpty {
+                    Text("No days added yet.")
+                        .font(.caption)
+                        .foregroundColor(.gray)
+                        .padding(.vertical, 8)
+                } else {
+                    VStack(spacing: 2) { // Reduced from 4
+                        ForEach(routine.days) { day in
+                            NavigationLink(destination: RoutineDetailView(viewModel: viewModel, routineID: routine.id, dayID: day.id)) {
+                                ZStack {
+                                    RoundedRectangle(cornerRadius: 12)
+                                        .fill(Color.blue.opacity(0.05))
+                                    
+                                    HStack(spacing: 12) {
+                                        // Day Icon
+                                        ZStack {
+                                            Circle()
+                                                .fill(Color.blue.opacity(0.1))
+                                                .frame(width: 28, height: 28)
+                                            Image(systemName: "bolt.fill")
+                                                .foregroundColor(.blue)
+                                                .font(.system(size: 12))
+                                        }
+                                        
+                                        Text(day.name)
+                                            .font(.system(.subheadline, design: .rounded).bold())
+                                            .foregroundColor(.primary)
+                                        
+                                        Spacer()
+                                    }
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 10)
+                                }
+                            }
+                        }
+                    }
+                    .padding(.top, 4)
+                }
+            },
+            label: {
+                HStack {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(routine.name)
+                                .font(.system(.headline, design: .rounded).bold())
+                                .foregroundColor(.primary)
+                            if !routine.description.isEmpty {
+                                Text(routine.description)
+                                    .font(.system(.caption, design: .rounded))
+                                    .foregroundColor(.secondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                    Spacer()
+                }
+            }
+        )
+        .padding(.horizontal)
+        .padding(.vertical, 8) // Reduced from default padding
+        .background(Color(UIColor.secondarySystemBackground))
+        .cornerRadius(15)
+    }
+}
+
 struct QuickActionButton: View {
     let title: String
     let icon: String
@@ -160,9 +196,9 @@ struct QuickActionButton: View {
                 .fontWeight(.semibold)
         }
         .frame(maxWidth: .infinity)
-        .padding()
+        .padding(.vertical, 24)
         .background(Color(UIColor.secondarySystemBackground))
-        .cornerRadius(20)
+        .cornerRadius(24)
         .foregroundColor(color)
     }
 }
