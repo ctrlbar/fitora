@@ -29,7 +29,7 @@ struct Exercise: Identifiable, Codable, Hashable {
     var isCompleted: Bool = false
     
     enum CodingKeys: String, CodingKey {
-        case id, name, category, target, notes, sets, isExpanded, imagePaths
+        case id, name, category, target, notes, sets, isExpanded, imagePaths, isCompleted
     }
     
     init(id: UUID = UUID(), name: String, category: String, target: String? = nil, notes: String = "", sets: [WorkoutSet] = [], isExpanded: Bool = false, imagePaths: [String] = []) {
@@ -58,7 +58,7 @@ struct Routine: Identifiable, Codable, Hashable {
     var isCustom: Bool = true
 }
 
-struct CompletedWorkout: Identifiable, Codable {
+struct CompletedWorkout: Identifiable, Codable, Hashable {
     var id = UUID()
     var date: Date
     var routineName: String
@@ -67,14 +67,14 @@ struct CompletedWorkout: Identifiable, Codable {
     var exercises: [Exercise]
 }
 
-struct BodyStatLog: Identifiable, Codable {
+struct BodyStatLog: Identifiable, Codable, Hashable {
     var id = UUID()
     var date: Date
     var value: Double
     var type: BodyStatType
 }
 
-enum BodyStatType: String, Codable {
+enum BodyStatType: String, Codable, Hashable {
     case weight
     case bodyFat
 }
@@ -94,4 +94,24 @@ struct UserProfile: Codable {
     var goalWeight: Double?
     var unitSystem: UnitSystem = .imperial
     var hasOnboarded: Bool = false
+}
+
+enum GraphRange: String, CaseIterable, Identifiable {
+    case sevenDays = "7D"
+    case thirtyDays = "30D"
+    case ninetyDays = "90D"
+    case oneYear = "1Y"
+    case allTime = "All"
+    
+    var id: String { self.rawValue }
+    
+    var days: Int? {
+        switch self {
+        case .sevenDays: return 7
+        case .thirtyDays: return 30
+        case .ninetyDays: return 90
+        case .oneYear: return 365
+        case .allTime: return nil
+        }
+    }
 }

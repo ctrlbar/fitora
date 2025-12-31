@@ -86,10 +86,25 @@ struct ContentView: View {
             }
             .onAppear {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
-                    withAnimation {
-                        self.isActive = true
-                        if !viewModel.userProfile.hasOnboarded {
-                            self.showOnboarding = true
+                    if viewModel.isDataLoaded {
+                        withAnimation {
+                            self.isActive = true
+                            if !viewModel.userProfile.hasOnboarded {
+                                self.showOnboarding = true
+                            }
+                        }
+                    }
+                }
+            }
+            .onChange(of: viewModel.isDataLoaded) { loaded in
+                if loaded && !isActive {
+                    // If data loaded after the 2s timer, transition now
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                        withAnimation {
+                            self.isActive = true
+                            if !viewModel.userProfile.hasOnboarded {
+                                self.showOnboarding = true
+                            }
                         }
                     }
                 }

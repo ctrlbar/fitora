@@ -17,11 +17,9 @@ class ExerciseService {
             throw ExerciseServiceError.noData
         }
         
-        do {
+        return try await Task.detached(priority: .userInitiated) {
             let decoder = JSONDecoder()
             return try decoder.decode([ExerciseDB].self, from: data)
-        } catch {
-            throw ExerciseServiceError.decodingError(error)
-        }
+        }.value
     }
 }

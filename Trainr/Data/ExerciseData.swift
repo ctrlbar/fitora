@@ -2,9 +2,10 @@ import Foundation
 
 struct ExerciseData {
     static var sampleRoutines: [Routine] {
-        let warmUpNote = "Choose a light weight to warm up your muscles."
-        let workingNote = "Choose a manageable weight that feels a little difficult."
-        let failureNote = "Choose a weight that's heavy and push to failure while maintaining proper form."
+        // v29: clear descriptive notes for sample routines
+        let warmUpNote = ""
+        let workingNote = ""
+        let failureNote = ""
         
         let standardSets = [
             WorkoutSet(reps: 8, weight: 0, type: .warmUp, notes: warmUpNote),

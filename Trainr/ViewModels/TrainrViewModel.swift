@@ -15,6 +15,7 @@ class TrainrViewModel: ObservableObject {
     @Published var isViewingActiveWorkout = false
     @Published var lastCompletedWorkout: CompletedWorkout?
     @Published var showWorkoutSummary = false
+    @Published var isDataLoaded = false
     private var workoutTimer: Timer?
     
     private let routinesKey = "saved_routines"
@@ -53,27 +54,22 @@ class TrainrViewModel: ObservableObject {
     
     init() {
         loadData()
-        
-        // Refresh sample routines to ensure they have latest names/images
+    }
+    
+    func refreshSamplePrograms() {
         let customRoutines = routines.filter { $0.isCustom }
         routines = ExerciseData.sampleRoutines + customRoutines
-        saveRoutines() // Persist the refreshed routines
-        
-        clearSampleNotes() // Clean up old notes from typable boxes
+        saveRoutines()
+        clearSampleNotes()
     }
     
     private func clearSampleNotes() {
-        let notesToClear = [
-            "Lighter weight to prepare muscles",
-            "Standard set for building muscle/strength",
-            "Push until you cannot complete another rep"
-        ]
-        
         for rIndex in routines.indices {
-            for dIndex in routines[rIndex].days.indices {
-                for eIndex in routines[rIndex].days[dIndex].exercises.indices {
-                    for sIndex in routines[rIndex].days[dIndex].exercises[eIndex].sets.indices {
-                        if notesToClear.contains(routines[rIndex].days[dIndex].exercises[eIndex].sets[sIndex].notes) {
+            // Only clear notes from sample (non-custom) routines
+            if !routines[rIndex].isCustom {
+                for dIndex in routines[rIndex].days.indices {
+                    for eIndex in routines[rIndex].days[dIndex].exercises.indices {
+                        for sIndex in routines[rIndex].days[dIndex].exercises[eIndex].sets.indices {
                             routines[rIndex].days[dIndex].exercises[eIndex].sets[sIndex].notes = ""
                         }
                     }
@@ -185,6 +181,11 @@ class TrainrViewModel: ObservableObject {
     }
     
     private func syncExerciseToHistory(_ exercise: Exercise, routineName: String, dayName: String) {
+        // Don't create history logs during an active workout - finishWorkout() will handle it
+        if isWorkoutInProgress {
+            return
+        }
+        
         let calendar = Calendar.current
         let today = Date()
         
@@ -194,6 +195,11 @@ class TrainrViewModel: ObservableObject {
             $0.routineName == routineName && 
             $0.dayName == dayName 
         }) {
+            // If this workout already has a duration, it was created by finishWorkout() - don't modify it
+            if workoutHistory[index].duration != nil {
+                return
+            }
+            
             // Update or add the exercise
             if let exIndex = workoutHistory[index].exercises.firstIndex(where: { $0.name == exercise.name }) {
                 workoutHistory[index].exercises[exIndex] = exercise
@@ -235,7 +241,14 @@ class TrainrViewModel: ObservableObject {
     func startWorkout(routine: Routine, day: WorkoutDay) {
         isWorkoutInProgress = true
         activeRoutine = routine
-        activeDay = day
+        
+        // Create a fresh copy of the day with all exercises unchecked
+        var freshDay = day
+        for i in 0..<freshDay.exercises.count {
+            freshDay.exercises[i].isCompleted = false
+        }
+        activeDay = freshDay
+        
         workoutStartTime = Date()
         elapsedTime = 0
         isViewingActiveWorkout = true
@@ -276,8 +289,28 @@ class TrainrViewModel: ObservableObject {
         
         lastCompletedWorkout = completed
         showWorkoutSummary = true
-        
+
+        // v30: clear all checklist state so next workout starts with no checked items
+        resetAllChecklists()
+
         resetWorkoutState()
+    }
+
+    /// v30: Clear all `isCompleted` flags on exercises and sets across all routines
+    func resetAllChecklists() {
+        for rIndex in routines.indices {
+            for dIndex in routines[rIndex].days.indices {
+                for eIndex in routines[rIndex].days[dIndex].exercises.indices {
+                    // clear exercise-level completion
+                    routines[rIndex].days[dIndex].exercises[eIndex].isCompleted = false
+                    // clear per-set completion flags
+                    for sIndex in routines[rIndex].days[dIndex].exercises[eIndex].sets.indices {
+                        routines[rIndex].days[dIndex].exercises[eIndex].sets[sIndex].isCompleted = false
+                    }
+                }
+            }
+        }
+        saveRoutines()
     }
     
     func cancelWorkout() {
@@ -417,37 +450,59 @@ class TrainrViewModel: ObservableObject {
     
     // MARK: - Persistence
     private func saveRoutines() {
-        if let encoded = try? JSONEncoder().encode(routines) {
-            UserDefaults.standard.set(encoded, forKey: routinesKey)
+        let routinesToSave = self.routines
+        DispatchQueue.global(qos: .background).async {
+            if let encoded = try? JSONEncoder().encode(routinesToSave) {
+                UserDefaults.standard.set(encoded, forKey: self.routinesKey)
+            }
         }
     }
     
     private func saveHistory() {
-        if let encoded = try? JSONEncoder().encode(workoutHistory) {
-            UserDefaults.standard.set(encoded, forKey: historyKey)
+        let historyToSave = self.workoutHistory
+        DispatchQueue.global(qos: .background).async {
+            if let encoded = try? JSONEncoder().encode(historyToSave) {
+                UserDefaults.standard.set(encoded, forKey: self.historyKey)
+            }
         }
     }
     
     private func saveProfile() {
-        if let encoded = try? JSONEncoder().encode(userProfile) {
-            UserDefaults.standard.set(encoded, forKey: profileKey)
+        let profileToSave = self.userProfile
+        DispatchQueue.global(qos: .background).async {
+            if let encoded = try? JSONEncoder().encode(profileToSave) {
+                UserDefaults.standard.set(encoded, forKey: self.profileKey)
+            }
         }
     }
     
     private func loadData() {
-        if let data = UserDefaults.standard.data(forKey: routinesKey),
-           let decoded = try? JSONDecoder().decode([Routine].self, from: data) {
-            routines = decoded
-        }
-        
-        if let data = UserDefaults.standard.data(forKey: historyKey),
-           let decoded = try? JSONDecoder().decode([CompletedWorkout].self, from: data) {
-            workoutHistory = decoded
-        }
-        
-        if let data = UserDefaults.standard.data(forKey: profileKey),
-           let decoded = try? JSONDecoder().decode(UserProfile.self, from: data) {
-            userProfile = decoded
+        DispatchQueue.global(qos: .userInitiated).async {
+            let routinesData = UserDefaults.standard.data(forKey: self.routinesKey)
+            let historyData = UserDefaults.standard.data(forKey: self.historyKey)
+            let profileData = UserDefaults.standard.data(forKey: self.profileKey)
+            
+            let decodedRoutines = routinesData.flatMap { try? JSONDecoder().decode([Routine].self, from: $0) } ?? []
+            let decodedHistory = historyData.flatMap { try? JSONDecoder().decode([CompletedWorkout].self, from: $0) } ?? []
+            let decodedProfile = profileData.flatMap { try? JSONDecoder().decode(UserProfile.self, from: $0) }
+            
+            DispatchQueue.main.async {
+                self.routines = decodedRoutines
+                
+                // If no sample routines exist, restore them
+                if !self.routines.contains(where: { !$0.isCustom }) {
+                    let samples = ExerciseData.sampleRoutines
+                    self.routines.insert(contentsOf: samples, at: 0)
+                    self.saveRoutines()
+                    self.clearSampleNotes()
+                }
+                
+                self.workoutHistory = decodedHistory
+                if let profile = decodedProfile {
+                    self.userProfile = profile
+                }
+                self.isDataLoaded = true
+            }
         }
     }
 }

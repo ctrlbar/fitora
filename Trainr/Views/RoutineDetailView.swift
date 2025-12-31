@@ -1,4 +1,5 @@
 import SwiftUI
+import UserNotifications
 
 struct RoutineDetailView: View {
     @ObservedObject var viewModel: TrainrViewModel
@@ -172,23 +173,24 @@ struct RoutineDetailView: View {
                         }
                         
                         ToolbarItem(placement: .navigationBarTrailing) {
-                            HStack(spacing: 16) {
-                                Button(action: { showingTimerPopup = true }) {
-                                    Image(systemName: "timer")
-                                        .foregroundColor(.blue)
-                                }
-                                .popover(isPresented: $showingTimerPopup) {
-                                    TimerPopupView(countdownTime: $countdownTime, isTimerRunning: $isTimerRunning, startTimer: startCountdown)
-                                        .frame(width: 250, height: 300)
-                                }
-                                
-                                Button("Finish") {
-                                    viewModel.finishWorkout()
-                                    presentationMode.wrappedValue.dismiss()
-                                }
-                                .font(.headline)
-                                .foregroundColor(.green)
+                            Button(action: { showingTimerPopup = true }) {
+                                Image(systemName: "timer")
+                                    .font(.headline)
+                                    .foregroundColor(.blue)
                             }
+                            .popover(isPresented: $showingTimerPopup) {
+                                TimerPopupView(countdownTime: $countdownTime, isTimerRunning: $isTimerRunning, startTimer: startCountdown)
+                                    .frame(width: 250, height: 300)
+                            }
+                        }
+                        
+                        ToolbarItem(placement: .navigationBarTrailing) {
+                            Button("Finish") {
+                                viewModel.finishWorkout()
+                                presentationMode.wrappedValue.dismiss()
+                            }
+                            .font(.headline)
+                            .foregroundColor(.green)
                         }
                     }
                 }
@@ -210,14 +212,35 @@ struct RoutineDetailView: View {
     private func startCountdown() {
         isTimerRunning = true
         countdownTimer?.invalidate()
+        
+        // Request notification permission
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { granted, _ in }
+        
         countdownTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in
             if countdownTime > 0 {
                 countdownTime -= 1
             } else {
                 isTimerRunning = false
                 countdownTimer?.invalidate()
+                
+                // Trigger notification
+                sendTimerNotification()
+                
+                // Trigger haptic feedback
+                let generator = UINotificationFeedbackGenerator()
+                generator.notificationOccurred(.success)
             }
         }
+    }
+    
+    private func sendTimerNotification() {
+        let content = UNMutableNotificationContent()
+        content.title = "Rest Timer Complete"
+        content.body = "Your rest period is over. Ready for the next set!"
+        content.sound = .default
+        
+        let request = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)
+        UNUserNotificationCenter.current().add(request)
     }
 }
 
@@ -226,6 +249,7 @@ struct TimerPopupView: View {
     @Binding var isTimerRunning: Bool
     var startTimer: () -> Void
     @State private var customSeconds = ""
+    @FocusState private var isFocused: Bool
     
     var body: some View {
         VStack(spacing: 20) {
@@ -243,6 +267,11 @@ struct TimerPopupView: View {
                 .foregroundColor(.red)
             } else {
                 VStack(spacing: 12) {
+                    // Display current time selection
+                    Text("Selected: \(Int(countdownTime))s")
+                        .font(.title2.bold())
+                        .foregroundColor(.blue)
+                    
                     Picker("Time", selection: $countdownTime) {
                         ForEach([30, 45, 60, 90, 120, 180], id: \.self) { time in
                             Text("\(Int(time))s").tag(TimeInterval(time))
@@ -258,12 +287,14 @@ struct TimerPopupView: View {
                             .cornerRadius(10)
                             .keyboardType(.numberPad)
                             .frame(width: 120)
+                            .focused($isFocused)
                         
                         Button(action: {
                             if let secs = Double(customSeconds) {
                                 withAnimation {
                                     countdownTime = secs
                                     customSeconds = ""
+                                    isFocused = false
                                 }
                             }
                         }) {
@@ -349,15 +380,12 @@ struct ExerciseCard: View {
                             if let firstPath = exercise.imagePaths.first,
                                let encodedPath = firstPath.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed),
                                let url = URL(string: "https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/\(encodedPath)") {
-                                AsyncImage(url: url) { image in
-                                    image
-                                        .resizable()
-                                        .aspectRatio(contentMode: .fill)
-                                } placeholder: {
+                                CachedAsyncImage(url: url) {
                                     Color.blue.opacity(0.1)
                                 }
-                                .frame(width: 50, height: 50) // Increased size
-                                .clipShape(RoundedRectangle(cornerRadius: 10)) // Changed to rounded rectangle
+                                .aspectRatio(contentMode: .fill)
+                                .frame(width: 50, height: 50)
+                                .clipShape(RoundedRectangle(cornerRadius: 10))
                             } else {
                                 RoundedRectangle(cornerRadius: 10)
                                     .fill(Color.blue.opacity(0.1))
@@ -430,10 +458,38 @@ struct ExerciseCard: View {
                                 index: i + 1,
                                 weightUnit: viewModel.weightUnit,
                                 onUpdate: onUpdate,
-                                calculate1RM: viewModel.calculate1RM
+                                calculate1RM: viewModel.calculate1RM,
+                                onDelete: routine.isCustom ? {
+                                    withAnimation {
+                                        exercise.sets.remove(at: i)
+                                        onUpdate()
+                                    }
+                                } : nil
                             )
                             if i < exercise.sets.count - 1 {
                                 Divider().opacity(0.5)
+                            }
+                        }
+                        
+                        // Finish Exercise Button (during workout)
+                        if viewModel.isWorkoutInProgress && !exercise.isCompleted {
+                            Button(action: {
+                                withAnimation {
+                                    viewModel.toggleExerciseCompletion(exerciseId: exercise.id)
+                                    exercise.isCompleted = true
+                                }
+                            }) {
+                                HStack {
+                                    Image(systemName: "checkmark.circle.fill")
+                                    Text("Finish Exercise")
+                                }
+                                .font(.headline)
+                                .foregroundColor(.white)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 16)
+                                .background(LinearGradient(colors: [.green, .green.opacity(0.8)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                                .cornerRadius(16)
+                                .shadow(color: .green.opacity(0.2), radius: 8, x: 0, y: 4)
                             }
                         }
                         
@@ -514,7 +570,9 @@ struct InlineSetRow: View {
     let weightUnit: String
     var onUpdate: () -> Void
     var calculate1RM: (Double, Int) -> Double
+    var onDelete: (() -> Void)? = nil
     @State private var showingTypeInfo = false
+    @FocusState private var isFocused: Bool
     
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -558,6 +616,14 @@ struct InlineSetRow: View {
                         dismissButton: .default(Text("Got it"))
                     )
                 }
+                if let onDelete = onDelete {
+                    Button(action: onDelete) {
+                        Image(systemName: "trash")
+                            .font(.system(size: 14))
+                            .foregroundColor(.red)
+                    }
+                    .buttonStyle(PlainButtonStyle())
+                }
             }
             
             HStack(spacing: 12) {
@@ -574,6 +640,7 @@ struct InlineSetRow: View {
                             .background(Color(UIColor.systemBackground))
                             .cornerRadius(10)
                             .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.secondary.opacity(0.2), lineWidth: 1))
+                            .focused($isFocused)
                         Text(weightUnit)
                             .font(.caption.bold())
                             .foregroundColor(.secondary)
@@ -594,6 +661,7 @@ struct InlineSetRow: View {
                             .background(Color(UIColor.systemBackground))
                             .cornerRadius(10)
                             .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.secondary.opacity(0.2), lineWidth: 1))
+                            .focused($isFocused)
                         Text("reps")
                             .font(.caption.bold())
                             .foregroundColor(.secondary)
@@ -622,6 +690,7 @@ struct InlineSetRow: View {
                 .padding(10)
                 .background(Color.secondary.opacity(0.05))
                 .cornerRadius(10)
+                .focused($isFocused)
                 .onChange(of: set.notes) { _ in onUpdate() }
         }
     }

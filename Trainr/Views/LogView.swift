@@ -4,6 +4,7 @@ struct LogView: View {
     @ObservedObject var viewModel: TrainrViewModel
     @State private var selectedDate = Date()
     @State private var showingAddManual = false
+    @State private var filteredWorkouts: [CompletedWorkout] = []
     
     var body: some View {
         NavigationView {
@@ -15,21 +16,21 @@ struct LogView: View {
                     .background(Color(UIColor.secondarySystemBackground))
                     .cornerRadius(20)
                     .padding()
-                
-                // Workouts for Selected Day
-                VStack(alignment: .leading, spacing: 12) {
-                    HStack {
-                        Text("Workouts on \(formatDate(selectedDate))")
-                            .font(.headline)
-                        Spacer()
-                        Button(action: { showingAddManual = true }) {
-                            Image(systemName: "plus.circle.fill")
-                                .foregroundColor(.blue)
-                        }
-                    }
-                    .padding(.horizontal)
                     
-                    let workouts = workoutsForDate(selectedDate)
+                    // Workouts for Selected Day
+                    VStack(alignment: .leading, spacing: 12) {
+                        HStack {
+                            Text("Workouts on \(formatDate(selectedDate))")
+                                .font(.headline)
+                            Spacer()
+                            Button(action: { showingAddManual = true }) {
+                                Image(systemName: "plus.circle.fill")
+                                    .foregroundColor(.blue)
+                            }
+                        }
+                        .padding(.horizontal)
+                        
+                        let workouts = filteredWorkouts
                     
                     if workouts.isEmpty {
                         VStack(spacing: 12) {
@@ -63,7 +64,20 @@ struct LogView: View {
             .sheet(isPresented: $showingAddManual) {
                 AddManualWorkoutView(viewModel: viewModel, date: selectedDate)
             }
+            .onAppear {
+                updateFilteredWorkouts()
+            }
+            .onChange(of: selectedDate) { _ in
+                updateFilteredWorkouts()
+            }
+            .onChange(of: viewModel.workoutHistory) { _ in
+                updateFilteredWorkouts()
+            }
         }
+    }
+    
+    private func updateFilteredWorkouts() {
+        filteredWorkouts = viewModel.workoutHistory.filter { Calendar.current.isDate($0.date, inSameDayAs: selectedDate) }
     }
     
     private func formatDate(_ date: Date) -> String {
@@ -122,13 +136,16 @@ struct AddManualWorkoutView: View {
     
     @State private var routineName = ""
     @State private var dayName = ""
+    @FocusState private var isFocused: Bool
     
     var body: some View {
         NavigationView {
             Form {
                 Section(header: Text("Workout Details")) {
                     TextField("Routine Name", text: $routineName)
+                        .focused($isFocused)
                     TextField("Day Name", text: $dayName)
+                        .focused($isFocused)
                 }
                 
                 Section {
@@ -143,6 +160,12 @@ struct AddManualWorkoutView: View {
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
                     Button("Cancel") { dismiss() }
+                }
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("Done") {
+                        isFocused = false
+                    }
                 }
             }
         }

@@ -7,6 +7,7 @@ struct ExerciseDetailView: View {
     
     @State private var editingHistoryItem: (Date, Double)?
     @State private var isGraphExpanded = false
+    @State private var selectedRange: GraphRange = .thirtyDays
     
     var body: some View {
         ScrollView {
@@ -14,21 +15,12 @@ struct ExerciseDetailView: View {
                 // Image Gallery
                 TabView {
                     ForEach(exercise.imageURLs, id: \.self) { url in
-                        AsyncImage(url: url) { phase in
-                            if let image = phase.image {
-                                image
-                                    .resizable()
-                                    .aspectRatio(contentMode: .fit)
-                                    .cornerRadius(12)
-                                    .padding(.horizontal)
-                            } else if phase.error != nil {
-                                Image(systemName: "photo")
-                                    .font(.largeTitle)
-                                    .foregroundColor(.gray)
-                            } else {
-                                ProgressView()
-                            }
+                        CachedAsyncImage(url: url) {
+                            ProgressView()
                         }
+                        .aspectRatio(contentMode: .fit)
+                        .cornerRadius(12)
+                        .padding(.horizontal)
                     }
                 }
                 .tabViewStyle(.page)
@@ -98,7 +90,16 @@ struct ExerciseDetailView: View {
                             }
                         }
                         
-                        let history = trainrViewModel.getExerciseHistory(name: exercise.name)
+                        Picker("Range", selection: $selectedRange) {
+                            ForEach(GraphRange.allCases) { range in
+                                Text(range.rawValue).tag(range)
+                            }
+                        }
+                        .pickerStyle(SegmentedPickerStyle())
+                        .padding(.bottom, 8)
+                        
+                        let allHistory = trainrViewModel.getExerciseHistory(name: exercise.name)
+                        let history = filterHistory(allHistory, range: selectedRange)
                         
                         if history.isEmpty {
                             VStack(spacing: 12) {
@@ -133,7 +134,17 @@ struct ExerciseDetailView: View {
                                 .foregroundStyle(.blue)
                             }
                             .frame(height: 200)
-                            .chartXScale(domain: (history.map { $0.0 }.min() ?? Date())...(history.map { $0.0 }.max() ?? Date()))
+                            .chartXScale(domain: {
+                                let maxDate = max(Date(), history.map { $0.0 }.min() ?? Date()) // history is already filtered, but we need max
+                                let actualMax = max(Date(), history.map { $0.0 }.max() ?? Date())
+                                if let days = selectedRange.days {
+                                    let minDate = Calendar.current.date(byAdding: .day, value: -days, to: Date()) ?? Date()
+                                    return minDate...actualMax
+                                } else {
+                                    let minDate = history.map { $0.0 }.min() ?? Date()
+                                    return minDate...actualMax
+                                }
+                            }())
                             .chartYScale(domain: (history.map { $0.1 }.min() ?? 0) * 0.9...(history.map { $0.1 }.max() ?? 100) * 1.1)
                             .padding(.bottom, 8)
                             
@@ -195,6 +206,12 @@ struct ExerciseDetailView: View {
             ExpandedChartView(trainrViewModel: trainrViewModel, exerciseName: exercise.name, history: trainrViewModel.getExerciseHistory(name: exercise.name))
         }
     }
+    
+    private func filterHistory(_ history: [(Date, Double)], range: GraphRange) -> [(Date, Double)] {
+        guard let days = range.days else { return history }
+        let cutoff = Calendar.current.date(byAdding: .day, value: -days, to: Date()) ?? Date()
+        return history.filter { $0.0 >= cutoff }
+    }
 }
 
 struct HistoryItemWrapper: Identifiable {
@@ -211,6 +228,7 @@ struct EditExerciseHistoryView: View {
     
     @State private var newWeight: String = ""
     @State private var newDate: Date = Date()
+    @FocusState private var isFocused: Bool
     
     var body: some View {
         NavigationView {
@@ -218,6 +236,7 @@ struct EditExerciseHistoryView: View {
                 Section(header: Text("Edit Entry")) {
                     TextField("Weight (\(trainrViewModel.weightUnit))", text: $newWeight)
                         .keyboardType(.decimalPad)
+                        .focused($isFocused)
                     
                     DatePicker("Date", selection: $newDate, displayedComponents: .date)
                 }
@@ -249,6 +268,12 @@ struct EditExerciseHistoryView: View {
                         isPresented = false
                     }
                 }
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("Done") {
+                        isFocused = false
+                    }
+                }
             }
             .onAppear {
                 newWeight = "\(Int(item.1))"
@@ -263,11 +288,22 @@ struct ExpandedChartView: View {
     let exerciseName: String
     let history: [(Date, Double)]
     @Environment(\.dismiss) var dismiss
+    @State private var selectedRange: GraphRange = .allTime
     
     var body: some View {
         NavigationView {
             VStack {
-                Chart(history, id: \.0) { item in
+                Picker("Range", selection: $selectedRange) {
+                    ForEach(GraphRange.allCases) { range in
+                        Text(range.rawValue).tag(range)
+                    }
+                }
+                .pickerStyle(SegmentedPickerStyle())
+                .padding()
+                
+                let filteredHistory = filterHistory(history, range: selectedRange)
+                
+                Chart(filteredHistory, id: \.0) { item in
                     LineMark(
                         x: .value("Date", item.0),
                         y: .value("Weight", item.1)
@@ -282,8 +318,17 @@ struct ExpandedChartView: View {
                     .foregroundStyle(.blue)
                 }
                 .frame(maxHeight: .infinity)
-                .chartXScale(domain: (history.map { $0.0 }.min() ?? Date())...(history.map { $0.0 }.max() ?? Date()))
-                .chartYScale(domain: (history.map { $0.1 }.min() ?? 0) * 0.9...(history.map { $0.1 }.max() ?? 100) * 1.1)
+                .chartXScale(domain: {
+                    let actualMax = max(Date(), filteredHistory.map { $0.0 }.max() ?? Date())
+                    if let days = selectedRange.days {
+                        let minDate = Calendar.current.date(byAdding: .day, value: -days, to: Date()) ?? Date()
+                        return minDate...actualMax
+                    } else {
+                        let minDate = filteredHistory.map { $0.0 }.min() ?? Date()
+                        return minDate...actualMax
+                    }
+                }())
+                .chartYScale(domain: (filteredHistory.map { $0.1 }.min() ?? 0) * 0.9...(filteredHistory.map { $0.1 }.max() ?? 100) * 1.1)
                 .padding()
             }
             .navigationTitle(exerciseName)
@@ -294,6 +339,12 @@ struct ExpandedChartView: View {
                 }
             }
         }
+    }
+    
+    private func filterHistory(_ history: [(Date, Double)], range: GraphRange) -> [(Date, Double)] {
+        guard let days = range.days else { return history }
+        let cutoff = Calendar.current.date(byAdding: .day, value: -days, to: Date()) ?? Date()
+        return history.filter { $0.0 >= cutoff }
     }
 }
 

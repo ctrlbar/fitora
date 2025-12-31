@@ -61,25 +61,15 @@ struct ExerciseRow: View {
             HStack(spacing: 16) {
                 // Thumbnail
                 if let url = exercise.thumbnailURL {
-                    AsyncImage(url: url) { phase in
-                        if let image = phase.image {
-                            image
-                                .resizable()
-                                .aspectRatio(contentMode: .fill)
-                                .frame(width: 60, height: 60)
-                                .cornerRadius(8)
-                                .onTapGesture {
-                                    onImageTap(url)
-                                }
-                        } else if phase.error != nil {
-                            Color.gray.opacity(0.2)
-                                .frame(width: 60, height: 60)
-                                .cornerRadius(8)
-                                .overlay(Image(systemName: "photo").foregroundColor(.gray))
-                        } else {
-                            ProgressView()
-                                .frame(width: 60, height: 60)
-                        }
+                    CachedAsyncImage(url: url) {
+                        Color.gray.opacity(0.2)
+                            .overlay(ProgressView())
+                    }
+                    .aspectRatio(contentMode: .fill)
+                    .frame(width: 60, height: 60)
+                    .cornerRadius(8)
+                    .onTapGesture {
+                        onImageTap(url)
                     }
                 } else {
                     Color.gray.opacity(0.2)

@@ -12,6 +12,9 @@ struct SettingsView: View {
     @State private var goalWeightInput = ""
     @State private var editingLog: BodyStatLog?
     @State private var isWeightGraphExpanded = false
+    @State private var showingRefreshAlert = false
+    @State private var selectedRange: GraphRange = .thirtyDays
+    @FocusState private var isFocused: Bool
     
     var body: some View {
         NavigationView {
@@ -53,6 +56,7 @@ struct SettingsView: View {
                                     .padding(12)
                                     .background(Color(UIColor.tertiarySystemBackground))
                                     .cornerRadius(10)
+                                    .focused($isFocused)
                             } else {
                                 HStack {
                                     TextField("Ft", text: $feetInput)
@@ -61,6 +65,7 @@ struct SettingsView: View {
                                         .background(Color(UIColor.tertiarySystemBackground))
                                         .cornerRadius(10)
                                         .frame(width: 80)
+                                        .focused($isFocused)
                                     
                                     TextField("In", text: $inchesInput)
                                         .keyboardType(.numberPad)
@@ -68,6 +73,7 @@ struct SettingsView: View {
                                         .background(Color(UIColor.tertiarySystemBackground))
                                         .cornerRadius(10)
                                         .frame(width: 80)
+                                        .focused($isFocused)
                                 }
                             }
                             
@@ -76,6 +82,7 @@ struct SettingsView: View {
                                 .padding(12)
                                 .background(Color(UIColor.tertiarySystemBackground))
                                 .cornerRadius(10)
+                                .focused($isFocused)
                         }
                         
                         HStack {
@@ -84,12 +91,14 @@ struct SettingsView: View {
                                 .padding(12)
                                 .background(Color(UIColor.tertiarySystemBackground))
                                 .cornerRadius(10)
+                                .focused($isFocused)
                             
                             TextField("Body Fat %", text: $bodyFatInput)
                                 .keyboardType(.decimalPad)
                                 .padding(12)
                                 .background(Color(UIColor.tertiarySystemBackground))
                                 .cornerRadius(10)
+                                .focused($isFocused)
                         }
                         
                         TextField("Goal Weight (\(viewModel.weightUnit))", text: $goalWeightInput)
@@ -97,6 +106,7 @@ struct SettingsView: View {
                             .padding(12)
                             .background(Color(UIColor.tertiarySystemBackground))
                             .cornerRadius(10)
+                            .focused($isFocused)
                         
                         Button(action: {
                             var h = viewModel.userProfile.height
@@ -157,6 +167,33 @@ struct SettingsView: View {
                     .background(Color(UIColor.secondarySystemBackground))
                     .cornerRadius(20)
                     
+                    // App Maintenance
+                    VStack(alignment: .leading, spacing: 16) {
+                        Text("App Maintenance")
+                            .font(.headline)
+                        
+                        Button(action: {
+                            viewModel.refreshSamplePrograms()
+                            showingRefreshAlert = true
+                        }) {
+                            HStack {
+                                Image(systemName: "arrow.clockwise.circle.fill")
+                                Text("Refresh Sample Programs")
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding()
+                            .background(Color.orange.opacity(0.1))
+                            .foregroundColor(.orange)
+                            .cornerRadius(10)
+                        }
+                        .alert(isPresented: $showingRefreshAlert) {
+                            Alert(title: Text("Refreshed"), message: Text("Sample programs have been reloaded."), dismissButton: .default(Text("OK")))
+                        }
+                    }
+                    .padding()
+                    .background(Color(UIColor.secondarySystemBackground))
+                    .cornerRadius(20)
+                    
                     // Weight Graph & History
                     VStack(alignment: .leading) {
                         HStack {
@@ -170,7 +207,17 @@ struct SettingsView: View {
                             }
                         }
                         
-                        if viewModel.userProfile.weightHistory.isEmpty {
+                        Picker("Range", selection: $selectedRange) {
+                            ForEach(GraphRange.allCases) { range in
+                                Text(range.rawValue).tag(range)
+                            }
+                        }
+                        .pickerStyle(SegmentedPickerStyle())
+                        .padding(.bottom, 8)
+                        
+                        let filteredHistory = filterHistory(viewModel.userProfile.weightHistory, range: selectedRange)
+                        
+                        if filteredHistory.isEmpty {
                             VStack(spacing: 10) {
                                 Image(systemName: "chart.line.downtrend.xyaxis")
                                     .font(.system(size: 40))
@@ -184,7 +231,7 @@ struct SettingsView: View {
                             .background(Color.secondary.opacity(0.05))
                             .cornerRadius(15)
                         } else {
-                            Chart(viewModel.userProfile.weightHistory) { item in
+                            Chart(filteredHistory) { item in
                                 LineMark(
                                     x: .value("Date", item.date),
                                     y: .value("Weight", item.value)
@@ -212,8 +259,17 @@ struct SettingsView: View {
                                 }
                             }
                             .frame(height: 200)
-                            .chartXScale(domain: (viewModel.userProfile.weightHistory.map { $0.date }.min() ?? Date())...(viewModel.userProfile.weightHistory.map { $0.date }.max() ?? Date()))
-                            .chartYScale(domain: (viewModel.userProfile.weightHistory.map { $0.value }.min() ?? 0) * 0.9...(viewModel.userProfile.weightHistory.map { $0.value }.max() ?? 100) * 1.1)
+                            .chartXScale(domain: {
+                                let maxDate = max(Date(), filteredHistory.map { $0.date }.max() ?? Date())
+                                if let days = selectedRange.days {
+                                    let minDate = Calendar.current.date(byAdding: .day, value: -days, to: Date()) ?? Date()
+                                    return minDate...maxDate
+                                } else {
+                                    let minDate = filteredHistory.map { $0.date }.min() ?? Date()
+                                    return minDate...maxDate
+                                }
+                            }())
+                            .chartYScale(domain: (filteredHistory.map { $0.value }.min() ?? 0) * 0.9...(filteredHistory.map { $0.value }.max() ?? 100) * 1.1)
                             .chartXAxis {
                                 AxisMarks(values: .automatic(desiredCount: 5))
                             }
@@ -255,22 +311,47 @@ struct SettingsView: View {
             .fullScreenCover(isPresented: $isWeightGraphExpanded) {
                 ExpandedWeightChartView(viewModel: viewModel)
             }
+            .toolbar {
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("Done") {
+                        isFocused = false
+                    }
+                }
+            }
         }
+    }
+    
+    private func filterHistory(_ history: [BodyStatLog], range: GraphRange) -> [BodyStatLog] {
+        guard let days = range.days else { return history }
+        let cutoff = Calendar.current.date(byAdding: .day, value: -days, to: Date()) ?? Date()
+        return history.filter { $0.date >= cutoff }
     }
 }
 
 struct ExpandedWeightChartView: View {
     @ObservedObject var viewModel: TrainrViewModel
     @Environment(\.dismiss) var dismiss
+    @State private var selectedRange: GraphRange = .allTime
     
     var body: some View {
         NavigationView {
             VStack {
-                if viewModel.userProfile.weightHistory.isEmpty {
+                Picker("Range", selection: $selectedRange) {
+                    ForEach(GraphRange.allCases) { range in
+                        Text(range.rawValue).tag(range)
+                    }
+                }
+                .pickerStyle(SegmentedPickerStyle())
+                .padding()
+                
+                let filteredHistory = filterHistory(viewModel.userProfile.weightHistory, range: selectedRange)
+                
+                if filteredHistory.isEmpty {
                     Text("No Data")
                         .foregroundColor(.secondary)
                 } else {
-                    Chart(viewModel.userProfile.weightHistory) { item in
+                    Chart(filteredHistory) { item in
                         LineMark(
                             x: .value("Date", item.date),
                             y: .value("Weight", item.value)
@@ -298,8 +379,17 @@ struct ExpandedWeightChartView: View {
                         }
                     }
                     .frame(maxHeight: .infinity)
-                    .chartXScale(domain: (viewModel.userProfile.weightHistory.map { $0.date }.min() ?? Date())...(viewModel.userProfile.weightHistory.map { $0.date }.max() ?? Date()))
-                    .chartYScale(domain: (viewModel.userProfile.weightHistory.map { $0.value }.min() ?? 0) * 0.9...(viewModel.userProfile.weightHistory.map { $0.value }.max() ?? 100) * 1.1)
+                    .chartXScale(domain: {
+                        let maxDate = max(Date(), filteredHistory.map { $0.date }.max() ?? Date())
+                        if let days = selectedRange.days {
+                            let minDate = Calendar.current.date(byAdding: .day, value: -days, to: Date()) ?? Date()
+                            return minDate...maxDate
+                        } else {
+                            let minDate = filteredHistory.map { $0.date }.min() ?? Date()
+                            return minDate...maxDate
+                        }
+                    }())
+                    .chartYScale(domain: (filteredHistory.map { $0.value }.min() ?? 0) * 0.9...(filteredHistory.map { $0.value }.max() ?? 100) * 1.1)
                     .padding()
                 }
             }
@@ -312,6 +402,12 @@ struct ExpandedWeightChartView: View {
             }
         }
     }
+    
+    private func filterHistory(_ history: [BodyStatLog], range: GraphRange) -> [BodyStatLog] {
+        guard let days = range.days else { return history }
+        let cutoff = Calendar.current.date(byAdding: .day, value: -days, to: Date()) ?? Date()
+        return history.filter { $0.date >= cutoff }
+    }
 }
 
 struct EditWeightView: View {
@@ -320,6 +416,7 @@ struct EditWeightView: View {
     @Binding var isPresented: Bool
     @State private var newValue = ""
     @State private var newDate = Date()
+    @FocusState private var isFocused: Bool
     
     var body: some View {
         NavigationView {
@@ -327,6 +424,7 @@ struct EditWeightView: View {
                 Section(header: Text("Edit Weight")) {
                     TextField("Weight", text: $newValue)
                         .keyboardType(.decimalPad)
+                        .focused($isFocused)
                     
                     DatePicker("Date", selection: $newDate, displayedComponents: .date)
                 }
@@ -353,6 +451,12 @@ struct EditWeightView: View {
                             viewModel.updateWeightLog(at: index, newValue: val, newDate: newDate)
                         }
                         isPresented = false
+                    }
+                }
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("Done") {
+                        isFocused = false
                     }
                 }
             }
