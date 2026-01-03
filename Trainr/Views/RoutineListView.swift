@@ -38,17 +38,19 @@ struct RoutineListView: View {
                 } else {
                     ForEach(filteredRoutines) { routine in
                         VStack(alignment: .leading, spacing: 0) {
-                            DisclosureGroup(
-                                isExpanded: Binding(
-                                    get: { expandedRoutines.contains(routine.id) },
-                                    set: { isExpanded in
-                                        if isExpanded {
-                                            expandedRoutines.insert(routine.id)
-                                        } else {
-                                            expandedRoutines.remove(routine.id)
-                                        }
+                            let isExpandedBinding = Binding<Bool>(
+                                get: { expandedRoutines.contains(routine.id) },
+                                set: { isExpanded in
+                                    if isExpanded {
+                                        expandedRoutines.insert(routine.id)
+                                    } else {
+                                        expandedRoutines.remove(routine.id)
                                     }
-                                ),
+                                }
+                            )
+
+                            DisclosureGroup(
+                                isExpanded: isExpandedBinding,
                                 content: {
                                     if routine.days.isEmpty {
                                         Text("No days added yet.")
@@ -165,6 +167,25 @@ struct RoutineListView: View {
                                                 }
                                                 .buttonStyle(PlainButtonStyle())
                                             }
+                                            .onDrag {
+                                                NSItemProvider(object: routine.id.uuidString as NSString)
+                                            }
+                                            .onDrop(of: ["public.text"], isTargeted: nil) { providers in
+                                                if let provider = providers.first {
+                                                    _ = provider.loadObject(ofClass: NSString.self) { ns, _ in
+                                                        if let nsString = ns as? NSString, let idStr = nsString as String?, let uuid = UUID(uuidString: idStr) {
+                                                            DispatchQueue.main.async {
+                                                                if let from = viewModel.routines.firstIndex(where: { $0.id == uuid }),
+                                                                   let to = viewModel.routines.firstIndex(where: { $0.id == routine.id }) {
+                                                                    viewModel.moveRoutine(from: from, to: to)
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                    return true
+                                                }
+                                                return false
+                                            }
                                         }
                                     }
                                     .padding(.vertical, 8)
@@ -174,6 +195,24 @@ struct RoutineListView: View {
                         .padding()
                         .background(Color(UIColor.secondarySystemBackground))
                         .cornerRadius(20)
+                    }
+                    if filter == .custom {
+                        Color.clear.frame(height: 8)
+                            .onDrop(of: ["public.text"], isTargeted: nil) { providers in
+                                if let provider = providers.first {
+                                    _ = provider.loadObject(ofClass: NSString.self) { ns, _ in
+                                        if let nsString = ns as? NSString, let idStr = nsString as String?, let uuid = UUID(uuidString: idStr) {
+                                            DispatchQueue.main.async {
+                                                if let from = viewModel.routines.firstIndex(where: { $0.id == uuid }) {
+                                                    viewModel.moveRoutine(from: from, to: viewModel.routines.count - 1)
+                                                }
+                                            }
+                                        }
+                                    }
+                                    return true
+                                }
+                                return false
+                            }
                     }
                 }
             }

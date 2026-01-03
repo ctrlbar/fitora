@@ -22,38 +22,79 @@ struct AddExerciseView: View {
                 if exerciseViewModel.isLoading {
                     ProgressView("Loading exercises...")
                 } else {
-                    List(exerciseViewModel.filteredExercises) { exercise in
-                        Button(action: {
-                            if let day = day, let routine = routine {
-                                let newExercise = Exercise(
-                                    name: exercise.name,
-                                    category: exercise.category,
-                                    target: exercise.primaryMuscles.first,
-                                    isExpanded: true,
-                                    imagePaths: exercise.images
-                                )
-                                viewModel.addExercise(to: day, in: routine, exercise: newExercise)
-                                onAdd()
-                                isPresented = false
-                            }
-                        }) {
-                            HStack {
-                                if let url = exercise.thumbnailURL {
-                                    AsyncImage(url: url) { image in
-                                        image.resizable().aspectRatio(contentMode: .fill)
-                                    } placeholder: {
-                                        Color.gray.opacity(0.2)
+                    List {
+                        if !viewModel.customExercises.isEmpty {
+                            Section(header: Text("Custom Exercises")) {
+                                ForEach(viewModel.customExercises) { custom in
+                                    Button(action: {
+                                        if let day = day, let routine = routine {
+                                            let newExercise = Exercise(
+                                                name: custom.name,
+                                                category: custom.category,
+                                                target: custom.target,
+                                                notes: custom.notes,
+                                                sets: custom.sets,
+                                                isExpanded: true,
+                                                imagePaths: custom.imagePaths
+                                            )
+                                            viewModel.addExercise(to: day, in: routine, exercise: newExercise)
+                                            onAdd()
+                                            isPresented = false
+                                        }
+                                    }) {
+                                        HStack {
+                                            Color.gray.opacity(0.2)
+                                                .frame(width: 40, height: 40)
+                                                .cornerRadius(5)
+
+                                            VStack(alignment: .leading) {
+                                                Text(custom.name)
+                                                    .font(.headline)
+                                                Text(custom.target ?? custom.category)
+                                                    .font(.caption)
+                                                    .foregroundColor(.gray)
+                                            }
+                                        }
                                     }
-                                    .frame(width: 40, height: 40)
-                                    .cornerRadius(5)
                                 }
-                                
-                                VStack(alignment: .leading) {
-                                    Text(exercise.name)
-                                        .font(.headline)
-                                    Text(exercise.primaryMuscles.joined(separator: ", "))
-                                        .font(.caption)
-                                        .foregroundColor(.gray)
+                            }
+                        }
+
+                        Section(header: Text("Exercise DB")) {
+                            ForEach(exerciseViewModel.filteredExercises) { exercise in
+                                Button(action: {
+                                    if let day = day, let routine = routine {
+                                        let newExercise = Exercise(
+                                            name: exercise.name,
+                                            category: exercise.category,
+                                            target: exercise.primaryMuscles.first,
+                                            isExpanded: true,
+                                            imagePaths: exercise.images
+                                        )
+                                        viewModel.addExercise(to: day, in: routine, exercise: newExercise)
+                                        onAdd()
+                                        isPresented = false
+                                    }
+                                }) {
+                                    HStack {
+                                        if let url = exercise.thumbnailURL {
+                                            AsyncImage(url: url) { image in
+                                                image.resizable().aspectRatio(contentMode: .fill)
+                                            } placeholder: {
+                                                Color.gray.opacity(0.2)
+                                            }
+                                            .frame(width: 40, height: 40)
+                                            .cornerRadius(5)
+                                        }
+
+                                        VStack(alignment: .leading) {
+                                            Text(exercise.name)
+                                                .font(.headline)
+                                            Text(exercise.primaryMuscles.joined(separator: ", "))
+                                                .font(.caption)
+                                                .foregroundColor(.gray)
+                                        }
+                                    }
                                 }
                             }
                         }

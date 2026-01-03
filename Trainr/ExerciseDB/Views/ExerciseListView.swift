@@ -4,6 +4,7 @@ struct ExerciseListView: View {
     @ObservedObject var trainrViewModel: TrainrViewModel
     @StateObject private var viewModel = ExerciseViewModel()
     @State private var selectedImageURL: URL?
+    @State private var showingCreateCustom = false
     
     var body: some View {
         NavigationView {
@@ -25,6 +26,45 @@ struct ExerciseListView: View {
                     .padding()
                 } else {
                     ScrollView {
+                        if !trainrViewModel.customExercises.isEmpty {
+                            VStack(alignment: .leading, spacing: 0) {
+                                HStack {
+                                    Text("Custom Exercises")
+                                        .font(.headline)
+                                        .padding(.leading)
+                                    Spacer()
+                                }
+                                ForEach(trainrViewModel.customExercises) { exercise in
+                                    NavigationLink(destination: CustomExerciseDetailView(exercise: exercise)) {
+                                        HStack(spacing: 16) {
+                                            Color.gray.opacity(0.15)
+                                                .frame(width: 60, height: 60)
+                                                .cornerRadius(8)
+                                                .overlay(Image(systemName: "star.fill").foregroundColor(.yellow))
+
+                                            VStack(alignment: .leading, spacing: 4) {
+                                                Text(exercise.name)
+                                                    .font(.headline)
+                                                    .foregroundColor(.primary)
+                                                    .lineLimit(1)
+
+                                                Text(exercise.target ?? exercise.category)
+                                                    .font(.caption)
+                                                    .foregroundColor(.secondary)
+                                                    .lineLimit(1)
+                                            }
+                                            .frame(maxWidth: .infinity, alignment: .leading)
+
+                                            Image(systemName: "chevron.right")
+                                                .font(.caption.bold())
+                                                .foregroundColor(.secondary.opacity(0.5))
+                                        }
+                                        .padding()
+                                    }
+                                    Divider().padding(.leading, 80)
+                                }
+                            }
+                        }
                         LazyVStack(spacing: 0) {
                             ForEach(viewModel.filteredExercises) { exercise in
                                 ExerciseRow(trainrViewModel: trainrViewModel, exercise: exercise) { url in
@@ -38,6 +78,16 @@ struct ExerciseListView: View {
                 }
             }
             .navigationTitle("Exercises")
+            .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button(action: { showingCreateCustom = true }) {
+                        Label("Create Custom Exercise", systemImage: "plus.circle")
+                    }
+                }
+            }
+            .sheet(isPresented: $showingCreateCustom) {
+                CreateCustomExerciseView(trainrViewModel: trainrViewModel, isPresented: $showingCreateCustom)
+            }
             .task {
                 await viewModel.loadExercises()
             }

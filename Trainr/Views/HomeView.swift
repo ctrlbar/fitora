@@ -29,6 +29,28 @@ struct HomeView: View {
                     }
                     .padding(.horizontal)
                     
+                    // Active Program
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack {
+                            Text("Active Program")
+                                .font(.title3)
+                                .fontWeight(.bold)
+                            Spacer()
+                        }
+                        if let active = viewModel.activeRoutine {
+                            RoutineDisclosureGroup(viewModel: viewModel, routine: active)
+                                .padding(.vertical, 4)
+                        } else {
+                            Text("No active program selected.")
+                                .foregroundColor(.secondary)
+                                .padding(.vertical, 12)
+                                .frame(maxWidth: .infinity)
+                                .background(Color(UIColor.secondarySystemBackground))
+                                .cornerRadius(12)
+                        }
+                    }
+                    .padding(.horizontal)
+
                     // My Routines (Programs) Section
                     VStack(alignment: .leading, spacing: 15) { // Increased from 10
                         HStack {
@@ -49,7 +71,7 @@ struct HomeView: View {
                             EmptyRoutinesView()
                         } else {
                             ForEach(customRoutines) { routine in
-                                RoutineDisclosureGroup(viewModel: viewModel, routine: routine)
+                                RoutineDisclosureGroup(viewModel: viewModel, routine: routine, showSetActive: true)
                             }
                         }
                     }
@@ -110,6 +132,7 @@ struct EmptyRoutinesView: View {
 struct RoutineDisclosureGroup: View {
     @ObservedObject var viewModel: TrainrViewModel
     let routine: Routine
+    var showSetActive: Bool = false
     @State private var isExpanded = false
     
     var body: some View {
@@ -169,6 +192,18 @@ struct RoutineDisclosureGroup: View {
                             }
                         }
                     Spacer()
+                    if showSetActive {
+                        Button(action: {
+                            viewModel.setActiveRoutine(routine)
+                        }) {
+                            Text("Set Active")
+                                .font(.caption2)
+                                .padding(6)
+                                .background(Color.blue.opacity(0.12))
+                                .cornerRadius(8)
+                        }
+                        .buttonStyle(PlainButtonStyle())
+                    }
                 }
             }
         )

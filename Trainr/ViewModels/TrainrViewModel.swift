@@ -5,6 +5,7 @@ class TrainrViewModel: ObservableObject {
     @Published var routines: [Routine] = []
     @Published var workoutHistory: [CompletedWorkout] = []
     @Published var userProfile: UserProfile = UserProfile(height: 175, age: 25, currentWeight: 70, currentBodyFat: 15)
+    @Published var customExercises: [Exercise] = []
     
     // Global Workout State
     @Published var isWorkoutInProgress = false
@@ -21,6 +22,8 @@ class TrainrViewModel: ObservableObject {
     private let routinesKey = "saved_routines"
     private let historyKey = "workout_history"
     private let profileKey = "user_profile"
+    private let customExercisesKey = "custom_exercises"
+    private let activeRoutineKey = "active_routine_id"
     
     var weightUnit: String {
         userProfile.unitSystem == .imperial ? "lbs" : "kg"
@@ -62,6 +65,16 @@ class TrainrViewModel: ObservableObject {
         saveRoutines()
         clearSampleNotes()
     }
+
+    // MARK: - Active Routine
+    func setActiveRoutine(_ routine: Routine?) {
+        activeRoutine = routine
+        if let id = routine?.id {
+            UserDefaults.standard.set(id.uuidString, forKey: activeRoutineKey)
+        } else {
+            UserDefaults.standard.removeObject(forKey: activeRoutineKey)
+        }
+    }
     
     private func clearSampleNotes() {
         for rIndex in routines.indices {
@@ -97,6 +110,26 @@ class TrainrViewModel: ObservableObject {
             let newDay = WorkoutDay(name: name, exercises: [])
             routines[index].days.append(newDay)
             saveRoutines()
+        }
+    }
+
+    // MARK: - Custom Exercises
+    func addCustomExercise(_ exercise: Exercise) {
+        customExercises.append(exercise)
+        saveCustomExercises()
+    }
+
+    func deleteCustomExercise(at offsets: IndexSet) {
+        customExercises.remove(atOffsets: offsets)
+        saveCustomExercises()
+    }
+
+    private func saveCustomExercises() {
+        let itemsToSave = self.customExercises
+        DispatchQueue.global(qos: .background).async {
+            if let encoded = try? JSONEncoder().encode(itemsToSave) {
+                UserDefaults.standard.set(encoded, forKey: self.customExercisesKey)
+            }
         }
     }
     
@@ -284,7 +317,25 @@ class TrainrViewModel: ObservableObject {
             exercises: completedExercises
         )
         
-        workoutHistory.append(completed)
+        // If there is an existing (earlier) entry for the same routine/day today without a duration,
+        // replace it with the completed workout to avoid duplicate entries created by sync paths.
+        let calendar = Calendar.current
+        if let idx = workoutHistory.firstIndex(where: {
+            calendar.isDate($0.date, inSameDayAs: Date()) &&
+            $0.routineName == routine.name &&
+            $0.dayName == day.name &&
+            $0.duration == nil
+        }) {
+            workoutHistory[idx] = completed
+        } else if let last = workoutHistory.last,
+                  last.routineName == routine.name,
+                  last.dayName == day.name,
+                  Date().timeIntervalSince(last.date) < 10 {
+            // As a fallback, if the last item is a near-duplicate, replace it
+            workoutHistory[workoutHistory.count - 1] = completed
+        } else {
+            workoutHistory.append(completed)
+        }
         saveHistory()
         
         lastCompletedWorkout = completed
@@ -398,6 +449,17 @@ class TrainrViewModel: ObservableObject {
         }
         saveHistory()
     }
+
+    func addHistoryItem(date: Date, exerciseName: String, weight: Double) {
+        // Create a minimal Exercise with one set to represent the logged weight
+        let newSet = WorkoutSet(reps: 0, weight: weight, type: .working)
+        let newExercise = Exercise(name: exerciseName, category: "", sets: [newSet])
+        let completed = CompletedWorkout(date: date, routineName: "Manual", dayName: nil, duration: nil, exercises: [newExercise])
+        workoutHistory.append(completed)
+        // Keep history sorted by date
+        workoutHistory.sort { $0.date < $1.date }
+        saveHistory()
+    }
     
     // MARK: - Profile
     func updateUserStats(height: Double, age: Int, weight: Double, bodyFat: Double) {
@@ -488,7 +550,10 @@ class TrainrViewModel: ObservableObject {
             
             DispatchQueue.main.async {
                 self.routines = decodedRoutines
-                
+
+                // Ensure sample routine notes are cleared on load (fixes old device data)
+                self.clearSampleNotes()
+
                 // If no sample routines exist, restore them
                 if !self.routines.contains(where: { !$0.isCustom }) {
                     let samples = ExerciseData.sampleRoutines
@@ -501,8 +566,35 @@ class TrainrViewModel: ObservableObject {
                 if let profile = decodedProfile {
                     self.userProfile = profile
                 }
+                let decodedCustom = UserDefaults.standard.data(forKey: self.customExercisesKey).flatMap { try? JSONDecoder().decode([Exercise].self, from: $0) } ?? []
+                self.customExercises = decodedCustom
+                // Restore active routine selection
+                if let activeID = UserDefaults.standard.string(forKey: self.activeRoutineKey), let uuid = UUID(uuidString: activeID) {
+                    self.activeRoutine = self.routines.first(where: { $0.id == uuid })
+                }
                 self.isDataLoaded = true
             }
         }
+    }
+
+    // MARK: - Reordering
+    func moveRoutine(from: Int, to: Int) {
+        guard from != to, from >= 0, to >= 0, from < routines.count, to <= routines.count else { return }
+        let item = routines.remove(at: from)
+        let insertIndex = to > routines.count ? routines.count : to
+        routines.insert(item, at: insertIndex)
+        saveRoutines()
+    }
+
+    func moveExercise(in routine: Routine, day: WorkoutDay, from: Int, to: Int) {
+        guard let rIndex = routines.firstIndex(where: { $0.id == routine.id }),
+              let dIndex = routines[rIndex].days.firstIndex(where: { $0.id == day.id }) else { return }
+        var exercises = routines[rIndex].days[dIndex].exercises
+        guard from != to, from >= 0, to >= 0, from < exercises.count, to <= exercises.count else { return }
+        let item = exercises.remove(at: from)
+        let insertIndex = to > exercises.count ? exercises.count : to
+        exercises.insert(item, at: insertIndex)
+        routines[rIndex].days[dIndex].exercises = exercises
+        saveRoutines()
     }
 }

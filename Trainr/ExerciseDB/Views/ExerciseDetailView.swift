@@ -5,26 +5,15 @@ struct ExerciseDetailView: View {
     @ObservedObject var trainrViewModel: TrainrViewModel
     let exercise: ExerciseDB
     
-    @State private var editingHistoryItem: (Date, Double)?
+    @State private var editingHistoryWrapper: HistoryItemWrapper?
     @State private var isGraphExpanded = false
     @State private var selectedRange: GraphRange = .thirtyDays
+    @State private var isAddingHistory = false
     
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                // Image Gallery
-                TabView {
-                    ForEach(exercise.imageURLs, id: \.self) { url in
-                        CachedAsyncImage(url: url) {
-                            ProgressView()
-                        }
-                        .aspectRatio(contentMode: .fit)
-                        .cornerRadius(12)
-                        .padding(.horizontal)
-                    }
-                }
-                .tabViewStyle(.page)
-                .frame(height: 300)
+                imageGallery(exercise: exercise)
                 
                 VStack(alignment: .leading, spacing: 16) {
                     // Title & Category
@@ -77,110 +66,7 @@ struct ExerciseDetailView: View {
                     
                     Divider().padding(.vertical, 8)
                     
-                    // Progression Chart Section
-                    VStack(alignment: .leading, spacing: 16) {
-                        HStack {
-                            Text("Progression")
-                                .font(.title2.bold())
-                            Spacer()
-                            Button(action: { isGraphExpanded = true }) {
-                                Image(systemName: "arrow.up.left.and.arrow.down.right")
-                                    .font(.headline)
-                                    .foregroundColor(.blue)
-                            }
-                        }
-                        
-                        Picker("Range", selection: $selectedRange) {
-                            ForEach(GraphRange.allCases) { range in
-                                Text(range.rawValue).tag(range)
-                            }
-                        }
-                        .pickerStyle(SegmentedPickerStyle())
-                        .padding(.bottom, 8)
-                        
-                        let allHistory = trainrViewModel.getExerciseHistory(name: exercise.name)
-                        let history = filterHistory(allHistory, range: selectedRange)
-                        
-                        if history.isEmpty {
-                            VStack(spacing: 12) {
-                                Image(systemName: "chart.xyaxis.line")
-                                    .font(.system(size: 40))
-                                    .foregroundColor(.secondary.opacity(0.3))
-                                Text("No progress data yet")
-                                    .font(.subheadline.bold())
-                                    .foregroundColor(.secondary)
-                                Text("Complete a workout with this exercise to see your strength chart.")
-                                    .font(.caption)
-                                    .foregroundColor(.secondary)
-                                    .multilineTextAlignment(.center)
-                            }
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 30)
-                            .background(Color.secondary.opacity(0.05))
-                            .cornerRadius(16)
-                        } else {
-                            Chart(history, id: \.0) { item in
-                                LineMark(
-                                    x: .value("Date", item.0),
-                                    y: .value("Weight", item.1)
-                                )
-                                .interpolationMethod(.catmullRom)
-                                .foregroundStyle(.blue)
-                                
-                                PointMark(
-                                    x: .value("Date", item.0),
-                                    y: .value("Weight", item.1)
-                                )
-                                .foregroundStyle(.blue)
-                            }
-                            .frame(height: 200)
-                            .chartXScale(domain: {
-                                let maxDate = max(Date(), history.map { $0.0 }.min() ?? Date()) // history is already filtered, but we need max
-                                let actualMax = max(Date(), history.map { $0.0 }.max() ?? Date())
-                                if let days = selectedRange.days {
-                                    let minDate = Calendar.current.date(byAdding: .day, value: -days, to: Date()) ?? Date()
-                                    return minDate...actualMax
-                                } else {
-                                    let minDate = history.map { $0.0 }.min() ?? Date()
-                                    return minDate...actualMax
-                                }
-                            }())
-                            .chartYScale(domain: (history.map { $0.1 }.min() ?? 0) * 0.9...(history.map { $0.1 }.max() ?? 100) * 1.1)
-                            .padding(.bottom, 8)
-                            
-                            // History Logs
-                            VStack(alignment: .leading, spacing: 12) {
-                                Text("History")
-                                    .font(.headline)
-                                
-                                ForEach(history.indices.reversed(), id: \.self) { i in
-                                    let item = history[i]
-                                    HStack {
-                                        VStack(alignment: .leading) {
-                                            Text(item.0, style: .date)
-                                                .font(.subheadline)
-                                        }
-                                        Spacer()
-                                        Text("\(Int(item.1)) \(trainrViewModel.weightUnit)")
-                                            .font(.subheadline.bold())
-                                        
-                                        Button(action: {
-                                            editingHistoryItem = item
-                                        }) {
-                                            Image(systemName: "pencil")
-                                                .foregroundColor(.blue)
-                                                .padding(8)
-                                        }
-                                    }
-                                    .padding(.leading)
-                                    .padding(.trailing, 8)
-                                    .padding(.vertical, 8)
-                                    .background(Color.secondary.opacity(0.05))
-                                    .cornerRadius(10)
-                                }
-                            }
-                        }
-                    }
+                    progressionSection
                 }
                 .padding(.horizontal)
             }
@@ -188,24 +74,188 @@ struct ExerciseDetailView: View {
         }
         .navigationTitle(exercise.name)
         .navigationBarTitleDisplayMode(.inline)
-        .sheet(item: Binding(
-            get: { editingHistoryItem.map { HistoryItemWrapper(date: $0.0, weight: $0.1) } },
-            set: { editingHistoryItem = $0.map { ($0.date, $0.weight) } }
-        )) { wrapper in
+        .sheet(item: $editingHistoryWrapper) { wrapper in
             EditExerciseHistoryView(
                 trainrViewModel: trainrViewModel,
                 exerciseName: exercise.name,
                 item: (wrapper.date, wrapper.weight),
                 isPresented: Binding(
-                    get: { editingHistoryItem != nil },
-                    set: { if !$0 { editingHistoryItem = nil } }
+                    get: { editingHistoryWrapper != nil },
+                    set: { if !$0 { editingHistoryWrapper = nil } }
                 )
             )
         }
         .fullScreenCover(isPresented: $isGraphExpanded) {
-            ExpandedChartView(trainrViewModel: trainrViewModel, exerciseName: exercise.name, history: trainrViewModel.getExerciseHistory(name: exercise.name))
+            ExpandedChartView(
+                trainrViewModel: trainrViewModel,
+                exerciseName: exercise.name,
+                history: trainrViewModel.getExerciseHistory(name: exercise.name)
+            )
         }
     }
+    
+    // MARK: - Subviews
+    
+    @ViewBuilder
+    private func imageGallery(exercise: ExerciseDB) -> some View {
+        TabView {
+            ForEach(exercise.imageURLs, id: \.self) { url in
+                CachedAsyncImage(url: url) {
+                    ProgressView()
+                }
+                .aspectRatio(contentMode: .fit)
+                .cornerRadius(12)
+                .padding(.horizontal)
+            }
+        }
+        .tabViewStyle(.page)
+        .frame(height: 300)
+    }
+    
+    @ViewBuilder
+    private var progressionSection: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack {
+                Text("Progression")
+                    .font(.title2.bold())
+                Spacer()
+                HStack(spacing: 12) {
+                    Button(action: { isAddingHistory = true }) {
+                        Image(systemName: "plus")
+                            .font(.headline)
+                            .foregroundColor(.blue)
+                    }
+
+                    Button(action: { isGraphExpanded = true }) {
+                        Image(systemName: "arrow.up.left.and.arrow.down.right")
+                            .font(.headline)
+                            .foregroundColor(.blue)
+                    }
+                }
+            }
+            
+            Picker("Range", selection: $selectedRange) {
+                ForEach(GraphRange.allCases) { range in
+                    Text(range.rawValue).tag(range)
+                }
+            }
+            .pickerStyle(SegmentedPickerStyle())
+            .padding(.bottom, 8)
+            
+            let allHistory: [(Date, Double)] = trainrViewModel.getExerciseHistory(name: exercise.name)
+            let history: [(Date, Double)] = filterHistory(allHistory, range: selectedRange)
+            
+            if history.isEmpty {
+                emptyChartPlaceholder
+            } else {
+                chartWithHistory(history)
+                historyList(history)
+            }
+        }
+        .sheet(isPresented: $isAddingHistory) {
+            AddExerciseHistoryView(
+                trainrViewModel: trainrViewModel,
+                exerciseName: exercise.name,
+                isPresented: $isAddingHistory
+            )
+        }
+    }
+    
+    @ViewBuilder
+    private var emptyChartPlaceholder: some View {
+        VStack(spacing: 12) {
+            Image(systemName: "chart.xyaxis.line")
+                .font(.system(size: 40))
+                .foregroundColor(.secondary.opacity(0.3))
+            Text("No progress data yet")
+                .font(.subheadline.bold())
+                .foregroundColor(.secondary)
+            Text("Complete a workout with this exercise to see your strength chart.")
+                .font(.caption)
+                .foregroundColor(.secondary)
+                .multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 30)
+        .background(Color.secondary.opacity(0.05))
+        .cornerRadius(16)
+    }
+    
+    @ViewBuilder
+    private func chartWithHistory(_ history: [(Date, Double)]) -> some View {
+        // Precompute and annotate types to help the type-checker
+        let dates: [Date] = history.map { $0.0 }
+        let weights: [Double] = history.map { $0.1 }
+        let actualMax: Date = max(Date(), dates.max() ?? Date())
+        let minDate: Date = {
+            if let days = selectedRange.days {
+                return Calendar.current.date(byAdding: .day, value: -days, to: Date()) ?? Date()
+            } else {
+                return dates.min() ?? Date()
+            }
+        }()
+        let xDomain: ClosedRange<Date> = minDate...actualMax
+        let yDomain: ClosedRange<Double> = {
+            let minY = (weights.min() ?? 0) * 0.9
+            let maxY = (weights.max() ?? 100) * 1.1
+            return minY...maxY
+        }()
+        
+        Chart(history, id: \.0) { item in
+            LineMark(
+                x: .value("Date", item.0),
+                y: .value("Weight", item.1)
+            )
+            .interpolationMethod(.catmullRom)
+            .foregroundStyle(.blue)
+            
+            PointMark(
+                x: .value("Date", item.0),
+                y: .value("Weight", item.1)
+            )
+            .foregroundStyle(.blue)
+        }
+        .frame(height: 200)
+        .chartXScale(domain: xDomain)
+        .chartYScale(domain: yDomain)
+        .padding(.bottom, 8)
+    }
+    
+    @ViewBuilder
+    private func historyList(_ history: [(Date, Double)]) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("History")
+                .font(.headline)
+            
+            ForEach(history.indices.reversed(), id: \.self) { i in
+                let item = history[i]
+                HStack {
+                    VStack(alignment: .leading) {
+                        Text(item.0, style: .date)
+                            .font(.subheadline)
+                    }
+                    Spacer()
+                    Text("\(Int(item.1)) \(trainrViewModel.weightUnit)")
+                        .font(.subheadline.bold())
+                    
+                    Button(action: {
+                        editingHistoryWrapper = HistoryItemWrapper(date: item.0, weight: item.1)
+                    }) {
+                        Image(systemName: "pencil")
+                            .foregroundColor(.blue)
+                            .padding(8)
+                    }
+                }
+                .padding(.leading)
+                .padding(.trailing, 8)
+                .padding(.vertical, 8)
+                .background(Color.secondary.opacity(0.05))
+                .cornerRadius(10)
+            }
+        }
+    }
+    
+    // MARK: - Helpers
     
     private func filterHistory(_ history: [(Date, Double)], range: GraphRange) -> [(Date, Double)] {
         guard let days = range.days else { return history }
@@ -243,9 +293,7 @@ struct EditExerciseHistoryView: View {
                 
                 Section {
                     Button("Delete Entry") {
-                        trainrViewModel.deleteHistoryItem(at: IndexSet(integer: 0), for: exerciseName) // Note: deleteHistoryItem needs refinement for specific item
-                        // Actually, TrainrViewModel.deleteHistoryItem uses getExerciseHistory and offsets.
-                        // Let's find the correct offset.
+                        // Find the exact item in the flattened history and delete that entry
                         let history = trainrViewModel.getExerciseHistory(name: exerciseName)
                         if let index = history.firstIndex(where: { $0.0 == item.0 && $0.1 == item.1 }) {
                             trainrViewModel.deleteHistoryItem(at: IndexSet(integer: index), for: exerciseName)
@@ -283,6 +331,51 @@ struct EditExerciseHistoryView: View {
     }
 }
 
+struct AddExerciseHistoryView: View {
+    @ObservedObject var trainrViewModel: TrainrViewModel
+    let exerciseName: String
+    @Binding var isPresented: Bool
+
+    @State private var weightText: String = ""
+    @State private var date: Date = Date()
+    @FocusState private var isFocused: Bool
+
+    var body: some View {
+        NavigationView {
+            Form {
+                Section(header: Text("New Entry")) {
+                    TextField("Weight (\(trainrViewModel.weightUnit))", text: $weightText)
+                        .keyboardType(.decimalPad)
+                        .focused($isFocused)
+
+                    DatePicker("Date", selection: $date, displayedComponents: .date)
+                }
+
+                Section {
+                    Button("Add Entry") {
+                        if let weight = Double(weightText) {
+                            trainrViewModel.addHistoryItem(date: date, exerciseName: exerciseName, weight: weight)
+                        }
+                        isPresented = false
+                    }
+                    .disabled(weightText.isEmpty)
+                }
+            }
+            .navigationTitle("Add Entry")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { isPresented = false }
+                }
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("Done") { isFocused = false }
+                }
+            }
+            .onAppear { weightText = "" }
+        }
+    }
+}
+
 struct ExpandedChartView: View {
     @ObservedObject var trainrViewModel: TrainrViewModel
     let exerciseName: String
@@ -301,8 +394,24 @@ struct ExpandedChartView: View {
                 .pickerStyle(SegmentedPickerStyle())
                 .padding()
                 
-                let filteredHistory = filterHistory(history, range: selectedRange)
-                
+                let filteredHistory: [(Date, Double)] = filterHistory(history, range: selectedRange)
+                let dates: [Date] = filteredHistory.map { $0.0 }
+                let weights: [Double] = filteredHistory.map { $0.1 }
+                let actualMax: Date = max(Date(), dates.max() ?? Date())
+                let minDate: Date = {
+                    if let days = selectedRange.days {
+                        return Calendar.current.date(byAdding: .day, value: -days, to: Date()) ?? Date()
+                    } else {
+                        return dates.min() ?? Date()
+                    }
+                }()
+                let xDomain: ClosedRange<Date> = minDate...actualMax
+                let yDomain: ClosedRange<Double> = {
+                    let minY = (weights.min() ?? 0) * 0.9
+                    let maxY = (weights.max() ?? 100) * 1.1
+                    return minY...maxY
+                }()
+
                 Chart(filteredHistory, id: \.0) { item in
                     LineMark(
                         x: .value("Date", item.0),
@@ -318,17 +427,8 @@ struct ExpandedChartView: View {
                     .foregroundStyle(.blue)
                 }
                 .frame(maxHeight: .infinity)
-                .chartXScale(domain: {
-                    let actualMax = max(Date(), filteredHistory.map { $0.0 }.max() ?? Date())
-                    if let days = selectedRange.days {
-                        let minDate = Calendar.current.date(byAdding: .day, value: -days, to: Date()) ?? Date()
-                        return minDate...actualMax
-                    } else {
-                        let minDate = filteredHistory.map { $0.0 }.min() ?? Date()
-                        return minDate...actualMax
-                    }
-                }())
-                .chartYScale(domain: (filteredHistory.map { $0.1 }.min() ?? 0) * 0.9...(filteredHistory.map { $0.1 }.max() ?? 100) * 1.1)
+                .chartXScale(domain: xDomain)
+                .chartYScale(domain: yDomain)
                 .padding()
             }
             .navigationTitle(exerciseName)
