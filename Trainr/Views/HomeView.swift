@@ -22,7 +22,7 @@ struct HomeView: View {
                         NavigationLink(destination: RoutineListView(viewModel: viewModel, filter: .sample)) {
                             QuickActionButton(title: "Sample Programs", icon: "list.bullet.clipboard", color: .orange)
                         }
-                        
+
                         Button(action: { showingCreateRoutine = true }) {
                             QuickActionButton(title: "New Program", icon: "plus", color: .blue)
                         }
@@ -40,6 +40,17 @@ struct HomeView: View {
                         if let active = viewModel.activeRoutine {
                             RoutineDisclosureGroup(viewModel: viewModel, routine: active)
                                 .padding(.vertical, 4)
+                            HStack {
+                                Spacer()
+                                Button(action: { viewModel.setActiveRoutine(nil) }) {
+                                    Text("Remove Active")
+                                        .font(.caption2)
+                                        .padding(6)
+                                        .background(Color.red.opacity(0.12))
+                                        .cornerRadius(8)
+                                }
+                                .buttonStyle(PlainButtonStyle())
+                            }
                         } else {
                             Text("No active program selected.")
                                 .foregroundColor(.secondary)
@@ -230,8 +241,7 @@ struct QuickActionButton: View {
                 .font(.subheadline)
                 .fontWeight(.semibold)
         }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 24)
+        .frame(maxWidth: .infinity, minHeight: 96)
         .background(Color(UIColor.secondarySystemBackground))
         .cornerRadius(24)
         .foregroundColor(color)

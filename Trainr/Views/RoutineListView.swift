@@ -8,6 +8,8 @@ struct RoutineListView: View {
     @State private var renamingDay: (WorkoutDay, Routine)?
     @State private var newName = ""
     @State private var expandedRoutines: Set<UUID> = []
+    @State private var draggingRoutineID: UUID?
+    @State private var hoverRoutineIndex: Int?
     
     enum FilterType {
         case sample
@@ -18,11 +20,13 @@ struct RoutineListView: View {
         ScrollView {
             LazyVStack(spacing: 20) {
                 if filteredRoutines.isEmpty {
+                    let headerIcon = filter == .sample ? "tray.fill" : "plus.circle"
+                    let headerText = filter == .sample ? "No sample programs available." : "No programs created yet."
                     VStack(spacing: 20) {
-                        Image(systemName: filter == .sample ? "tray.fill" : "plus.circle")
+                        Image(systemName: headerIcon)
                             .font(.system(size: 50))
                             .foregroundColor(.secondary.opacity(0.3))
-                        Text(filter == .sample ? "No sample programs available." : "No programs created yet.")
+                        Text(headerText)
                             .font(.headline)
                             .foregroundColor(.secondary)
                         if filter == .custom {
@@ -36,183 +40,30 @@ struct RoutineListView: View {
                     .frame(maxWidth: .infinity)
                     .padding(.top, 100)
                 } else {
-                    ForEach(filteredRoutines) { routine in
-                        VStack(alignment: .leading, spacing: 0) {
-                            let isExpandedBinding = Binding<Bool>(
-                                get: { expandedRoutines.contains(routine.id) },
-                                set: { isExpanded in
-                                    if isExpanded {
-                                        expandedRoutines.insert(routine.id)
-                                    } else {
-                                        expandedRoutines.remove(routine.id)
-                                    }
-                                }
-                            )
-
-                            DisclosureGroup(
-                                isExpanded: isExpandedBinding,
-                                content: {
-                                    if routine.days.isEmpty {
-                                        Text("No days added yet.")
-                                            .font(.caption)
-                                            .foregroundColor(.gray)
-                                            .padding(.vertical, 8)
-                                    } else {
-                                        VStack(spacing: 8) {
-                                            ForEach(routine.days) { day in
-                                                NavigationLink(destination: RoutineDetailView(viewModel: viewModel, routineID: routine.id, dayID: day.id)) {
-                                                    ZStack {
-                                                        RoundedRectangle(cornerRadius: 12)
-                                                            .fill(Color.blue.opacity(0.05))
-                                                        
-                                                        HStack(spacing: 16) {
-                                                            // Day Icon
-                                                            ZStack {
-                                                                Circle()
-                                                                    .fill(Color.blue.opacity(0.1))
-                                                                    .frame(width: 32, height: 32)
-                                                                Image(systemName: "bolt.fill")
-                                                                    .foregroundColor(.blue)
-                                                                    .font(.system(size: 14))
-                                                            }
-                                                            
-                                                            Text(day.name)
-                                                                .font(.system(.subheadline, design: .rounded).bold())
-                                                                .foregroundColor(.primary)
-                                                            
-                                                            Spacer()
-                                                            
-                                                            if filter == .custom {
-                                                                HStack(spacing: 12) {
-                                                                    Button(action: {
-                                                                        newName = day.name
-                                                                        renamingDay = (day, routine)
-                                                                    }) {
-                                                                        Image(systemName: "pencil")
-                                                                            .foregroundColor(.blue.opacity(0.6))
-                                                                            .font(.system(size: 14))
-                                                                    }
-                                                                    .buttonStyle(PlainButtonStyle())
-                                                                    
-                                                                    Button(action: {
-                                                                        if let index = routine.days.firstIndex(where: { $0.id == day.id }) {
-                                                                            viewModel.deleteDay(at: IndexSet(integer: index), from: routine)
-                                                                        }
-                                                                    }) {
-                                                                        Image(systemName: "trash")
-                                                                            .foregroundColor(.red.opacity(0.6))
-                                                                            .font(.system(size: 14))
-                                                                    }
-                                                                    .buttonStyle(PlainButtonStyle())
-                                                                }
-                                                                .padding(.trailing, 4)
-                                                            }
-                                                        }
-                                                        .padding(.horizontal, 12)
-                                                        .padding(.vertical, 10)
-                                                    }
-                                                }
-                                                .buttonStyle(PlainButtonStyle())
-                                            }
-                                        }
-                                        .padding(.top, 12)
-                                    }
-                                },
-                                label: {
-                                    HStack(spacing: 16) {
-                                        VStack(alignment: .leading, spacing: 6) {
-                                            Text(routine.name)
-                                                .font(.system(.headline, design: .rounded).bold())
-                                                .foregroundColor(.primary)
-                                            if !routine.description.isEmpty {
-                                                Text(routine.description)
-                                                    .font(.system(.caption, design: .rounded))
-                                                    .foregroundColor(.secondary)
-                                                    .fixedSize(horizontal: false, vertical: true)
-                                            }
-                                        }
-                                        
-                                        Spacer()
-                                        
-                                        if filter == .sample {
-                                            Button(action: {
-                                                viewModel.copyRoutine(routine)
-                                                showingCopyAlert = true
-                                            }) {
-                                                Image(systemName: "plus.circle.fill")
-                                                    .foregroundColor(.blue)
-                                                    .font(.title3)
-                                            }
-                                            .buttonStyle(PlainButtonStyle())
-                                        }
-                                        
-                                        if filter == .custom {
-                                            HStack(spacing: 12) {
-                                                Button(action: {
-                                                    newName = routine.name
-                                                    renamingRoutine = routine
-                                                }) {
-                                                    Image(systemName: "pencil.circle.fill")
-                                                        .foregroundColor(.blue.opacity(0.8))
-                                                        .font(.title3)
-                                                }
-                                                .buttonStyle(PlainButtonStyle())
-                                                
-                                                Button(action: {
-                                                    viewModel.deleteRoutine(routine)
-                                                }) {
-                                                    Image(systemName: "trash.circle.fill")
-                                                        .foregroundColor(.red.opacity(0.8))
-                                                        .font(.title3)
-                                                }
-                                                .buttonStyle(PlainButtonStyle())
-                                            }
-                                            .onDrag {
-                                                NSItemProvider(object: routine.id.uuidString as NSString)
-                                            }
-                                            .onDrop(of: ["public.text"], isTargeted: nil) { providers in
-                                                if let provider = providers.first {
-                                                    _ = provider.loadObject(ofClass: NSString.self) { ns, _ in
-                                                        if let nsString = ns as? NSString, let idStr = nsString as String?, let uuid = UUID(uuidString: idStr) {
-                                                            DispatchQueue.main.async {
-                                                                if let from = viewModel.routines.firstIndex(where: { $0.id == uuid }),
-                                                                   let to = viewModel.routines.firstIndex(where: { $0.id == routine.id }) {
-                                                                    viewModel.moveRoutine(from: from, to: to)
-                                                                }
-                                                            }
-                                                        }
-                                                    }
-                                                    return true
-                                                }
-                                                return false
-                                            }
-                                        }
-                                    }
-                                    .padding(.vertical, 8)
-                                }
-                            )
-                        }
-                        .padding()
-                        .background(Color(UIColor.secondarySystemBackground))
-                        .cornerRadius(20)
+                    ForEach(filteredRoutines.indices, id: \.self) { idx in
+                        routineFullView(for: filteredRoutines[idx], idx: idx)
                     }
                     if filter == .custom {
-                        Color.clear.frame(height: 8)
-                            .onDrop(of: ["public.text"], isTargeted: nil) { providers in
-                                if let provider = providers.first {
-                                    _ = provider.loadObject(ofClass: NSString.self) { ns, _ in
-                                        if let nsString = ns as? NSString, let idStr = nsString as String?, let uuid = UUID(uuidString: idStr) {
+                        let endDropBinding = Binding<Bool>(
+                            get: { hoverRoutineIndex == filteredRoutines.count },
+                            set: { hovering in
+                                if hovering {
+                                    hoverRoutineIndex = filteredRoutines.count
+                                    if let dragging = draggingRoutineID {
+                                        if let from = viewModel.routines.firstIndex(where: { $0.id == dragging }) {
                                             DispatchQueue.main.async {
-                                                if let from = viewModel.routines.firstIndex(where: { $0.id == uuid }) {
-                                                    viewModel.moveRoutine(from: from, to: viewModel.routines.count - 1)
-                                                }
+                                                viewModel.moveRoutine(from: from, to: viewModel.routines.count - 1)
                                             }
                                         }
                                     }
-                                    return true
+                                } else {
+                                    if hoverRoutineIndex == filteredRoutines.count { hoverRoutineIndex = nil }
                                 }
-                                return false
                             }
+                        )
+
+                        Color.clear.frame(height: 1)
+                            .onDrop(of: ["public.text"], isTargeted: endDropBinding) { _ in true }
                     }
                 }
             }
@@ -245,6 +96,201 @@ struct RoutineListView: View {
         case .custom:
             return viewModel.routines.filter { $0.isCustom }
         }
+    }
+
+    @ViewBuilder
+    private func routineFullView(for routine: Routine, idx: Int) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            // Drop target before each routine for hover-insert
+            let dropTargetBinding = Binding<Bool>(
+                get: { hoverRoutineIndex == idx },
+                set: { hovering in
+                    if hovering {
+                        hoverRoutineIndex = idx
+                        if let dragging = draggingRoutineID {
+                            if let from = viewModel.routines.firstIndex(where: { $0.id == dragging }) {
+                                if idx >= 0 && idx < filteredRoutines.count {
+                                    let toRoutine = filteredRoutines[idx]
+                                    if let to = viewModel.routines.firstIndex(where: { $0.id == toRoutine.id }), from != to {
+                                        DispatchQueue.main.async {
+                                            viewModel.moveRoutine(from: from, to: to)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        if hoverRoutineIndex == idx { hoverRoutineIndex = nil }
+                    }
+                }
+            )
+
+            Color.clear.frame(height: 1)
+                .onDrop(of: ["public.text"], isTargeted: dropTargetBinding) { _ in true }
+
+            let isExpandedBinding = Binding<Bool>(
+                get: { expandedRoutines.contains(routine.id) },
+                set: { isExpanded in
+                    if isExpanded {
+                        expandedRoutines.insert(routine.id)
+                    } else {
+                        expandedRoutines.remove(routine.id)
+                    }
+                }
+            )
+
+            DisclosureGroup(isExpanded: isExpandedBinding) {
+                routineDaysContent(for: routine)
+            } label: {
+                routineLabel(for: routine)
+            }
+        }
+        .padding()
+        .background(Color(UIColor.secondarySystemBackground))
+        .cornerRadius(20)
+    }
+
+    @ViewBuilder
+    private func routineDaysContent(for routine: Routine) -> some View {
+        if routine.days.isEmpty {
+            Text("No days added yet.")
+                .font(.caption)
+                .foregroundColor(.gray)
+                .padding(.vertical, 8)
+        } else {
+            VStack(spacing: 8) {
+                ForEach(routine.days) { day in
+                    NavigationLink(destination: RoutineDetailView(viewModel: viewModel, routineID: routine.id, dayID: day.id)) {
+                        ZStack {
+                            RoundedRectangle(cornerRadius: 12)
+                                .fill(Color.blue.opacity(0.05))
+
+                            HStack(spacing: 16) {
+                                ZStack {
+                                    Circle()
+                                        .fill(Color.blue.opacity(0.1))
+                                        .frame(width: 32, height: 32)
+                                    Image(systemName: "bolt.fill")
+                                        .foregroundColor(.blue)
+                                        .font(.system(size: 14))
+                                }
+
+                                Text(day.name)
+                                    .font(.system(.subheadline, design: .rounded).bold())
+                                    .foregroundColor(.primary)
+
+                                Spacer()
+
+                                if filter == .custom {
+                                    HStack(spacing: 12) {
+                                        Button(action: {
+                                            newName = day.name
+                                            renamingDay = (day, routine)
+                                        }) {
+                                            Image(systemName: "pencil")
+                                                .foregroundColor(.blue.opacity(0.6))
+                                                .font(.system(size: 14))
+                                        }
+                                        .buttonStyle(PlainButtonStyle())
+
+                                        Button(action: {
+                                            if let index = routine.days.firstIndex(where: { $0.id == day.id }) {
+                                                viewModel.deleteDay(at: IndexSet(integer: index), from: routine)
+                                            }
+                                        }) {
+                                            Image(systemName: "trash")
+                                                .foregroundColor(.red.opacity(0.6))
+                                                .font(.system(size: 14))
+                                        }
+                                        .buttonStyle(PlainButtonStyle())
+                                    }
+                                    .padding(.trailing, 4)
+                                }
+                            }
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 10)
+                        }
+                    }
+                    .buttonStyle(PlainButtonStyle())
+                }
+            }
+            .padding(.top, 12)
+        }
+    }
+
+    @ViewBuilder
+    private func routineLabel(for routine: Routine) -> some View {
+        HStack(spacing: 16) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(routine.name)
+                    .font(.system(.headline, design: .rounded).bold())
+                    .foregroundColor(.primary)
+                if !routine.description.isEmpty {
+                    Text(routine.description)
+                        .font(.system(.caption, design: .rounded))
+                        .foregroundColor(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+
+            Spacer()
+
+            if filter == .sample {
+                Button(action: {
+                    viewModel.copyRoutine(routine)
+                    showingCopyAlert = true
+                }) {
+                    Image(systemName: "plus.circle.fill")
+                        .foregroundColor(.blue)
+                        .font(.title3)
+                }
+                .buttonStyle(PlainButtonStyle())
+            }
+
+            if filter == .custom {
+                HStack(spacing: 12) {
+                    Button(action: {
+                        newName = routine.name
+                        renamingRoutine = routine
+                    }) {
+                        Image(systemName: "pencil.circle.fill")
+                            .foregroundColor(.blue.opacity(0.8))
+                            .font(.title3)
+                    }
+                    .buttonStyle(PlainButtonStyle())
+
+                    Button(action: {
+                        viewModel.deleteRoutine(routine)
+                    }) {
+                        Image(systemName: "trash.circle.fill")
+                            .foregroundColor(.red.opacity(0.8))
+                            .font(.title3)
+                    }
+                    .buttonStyle(PlainButtonStyle())
+                }
+                .onDrag {
+                    draggingRoutineID = routine.id
+                    return NSItemProvider(object: routine.id.uuidString as NSString)
+                }
+                .onDrop(of: ["public.text"], isTargeted: nil) { providers in
+                    if let provider = providers.first {
+                        _ = provider.loadObject(ofClass: NSString.self) { ns, _ in
+                            if let nsString = ns as? NSString, let idStr = nsString as String?, let uuid = UUID(uuidString: idStr) {
+                                DispatchQueue.main.async {
+                                    if let from = viewModel.routines.firstIndex(where: { $0.id == uuid }),
+                                       let to = viewModel.routines.firstIndex(where: { $0.id == routine.id }) {
+                                        viewModel.moveRoutine(from: from, to: to)
+                                    }
+                                }
+                            }
+                        }
+                        return true
+                    }
+                    return false
+                }
+            }
+        }
+        .padding(.vertical, 8)
     }
 }
 

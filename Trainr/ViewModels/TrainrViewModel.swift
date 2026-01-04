@@ -124,6 +124,11 @@ class TrainrViewModel: ObservableObject {
         saveCustomExercises()
     }
 
+    func deleteCustomExercise(_ exercise: Exercise) {
+        customExercises.removeAll { $0.id == exercise.id }
+        saveCustomExercises()
+    }
+
     private func saveCustomExercises() {
         let itemsToSave = self.customExercises
         DispatchQueue.global(qos: .background).async {
@@ -406,7 +411,7 @@ class TrainrViewModel: ObservableObject {
         var history: [(Date, Double)] = []
         for workout in workoutHistory {
             if let exercise = workout.exercises.first(where: { $0.name == name }) {
-                let maxWeight = exercise.sets.map { $0.weight }.max() ?? 0
+                let maxWeight = exercise.sets.compactMap { $0.weight }.max() ?? 0
                 if maxWeight > 0 {
                     history.append((workout.date, maxWeight))
                 }
@@ -560,8 +565,34 @@ class TrainrViewModel: ObservableObject {
                     self.routines.insert(contentsOf: samples, at: 0)
                     self.saveRoutines()
                     self.clearSampleNotes()
+                } else {
+                    // Check if existing sample routines need migration (weight: 0 -> weight: nil)
+                    var needsMigration = false
+                    for routine in self.routines where !routine.isCustom {
+                        for day in routine.days {
+                            for exercise in day.exercises {
+                                for set in exercise.sets {
+                                    if let weight = set.weight, weight == 0 {
+                                        needsMigration = true
+                                        break
+                                    }
+                                }
+                                if needsMigration { break }
+                            }
+                            if needsMigration { break }
+                        }
+                        if needsMigration { break }
+                    }
+
+                    // Auto-refresh sample programs if they have old format
+                    if needsMigration {
+                        let customRoutines = self.routines.filter { $0.isCustom }
+                        self.routines = ExerciseData.sampleRoutines + customRoutines
+                        self.saveRoutines()
+                        self.clearSampleNotes()
+                    }
                 }
-                
+
                 self.workoutHistory = decodedHistory
                 if let profile = decodedProfile {
                     self.userProfile = profile

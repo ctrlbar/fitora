@@ -26,6 +26,44 @@ struct ExerciseListView: View {
                     .padding()
                 } else {
                     ScrollView {
+                        // Aerobic exercises
+                        VStack(alignment: .leading, spacing: 0) {
+                            HStack {
+                                Text("Aerobic")
+                                    .font(.headline)
+                                    .padding(.leading)
+                                Spacer()
+                            }
+                            NavigationLink(destination: CardioDetailView()) {
+                                HStack(spacing: 16) {
+                                    Color.green.opacity(0.15)
+                                        .frame(width: 60, height: 60)
+                                        .cornerRadius(8)
+                                        .overlay(Image(systemName: "heart.fill").foregroundColor(.red))
+
+                                    VStack(alignment: .leading, spacing: 4) {
+                                        Text("Cardio")
+                                            .font(.headline)
+                                            .foregroundColor(.primary)
+                                            .lineLimit(1)
+
+                                        Text("Time")
+                                            .font(.caption)
+                                            .foregroundColor(.secondary)
+                                            .lineLimit(1)
+                                    }
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                                    Image(systemName: "chevron.right")
+                                        .font(.caption.bold())
+                                        .foregroundColor(.secondary.opacity(0.5))
+                                }
+                                .padding()
+                            }
+
+                            // Custom exercises header will follow
+                        }
+
                         if !trainrViewModel.customExercises.isEmpty {
                             VStack(alignment: .leading, spacing: 0) {
                                 HStack {
@@ -35,32 +73,7 @@ struct ExerciseListView: View {
                                     Spacer()
                                 }
                                 ForEach(trainrViewModel.customExercises) { exercise in
-                                    NavigationLink(destination: CustomExerciseDetailView(exercise: exercise)) {
-                                        HStack(spacing: 16) {
-                                            Color.gray.opacity(0.15)
-                                                .frame(width: 60, height: 60)
-                                                .cornerRadius(8)
-                                                .overlay(Image(systemName: "star.fill").foregroundColor(.yellow))
-
-                                            VStack(alignment: .leading, spacing: 4) {
-                                                Text(exercise.name)
-                                                    .font(.headline)
-                                                    .foregroundColor(.primary)
-                                                    .lineLimit(1)
-
-                                                Text(exercise.target ?? exercise.category)
-                                                    .font(.caption)
-                                                    .foregroundColor(.secondary)
-                                                    .lineLimit(1)
-                                            }
-                                            .frame(maxWidth: .infinity, alignment: .leading)
-
-                                            Image(systemName: "chevron.right")
-                                                .font(.caption.bold())
-                                                .foregroundColor(.secondary.opacity(0.5))
-                                        }
-                                        .padding()
-                                    }
+                                    CustomExerciseRow(trainrViewModel: trainrViewModel, exercise: exercise)
                                     Divider().padding(.leading, 80)
                                 }
                             }
@@ -155,4 +168,45 @@ struct ExerciseRow: View {
 struct IdentifiableURL: Identifiable {
     let id = UUID()
     let url: URL
+}
+
+struct CustomExerciseRow: View {
+    @ObservedObject var trainrViewModel: TrainrViewModel
+    let exercise: Exercise
+
+    var body: some View {
+        NavigationLink(destination: CustomExerciseDetailView(exercise: exercise)) {
+            HStack(spacing: 16) {
+                Color.gray.opacity(0.15)
+                    .frame(width: 60, height: 60)
+                    .cornerRadius(8)
+                    .overlay(Image(systemName: "star.fill").foregroundColor(.yellow))
+
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(exercise.name)
+                        .font(.headline)
+                        .foregroundColor(.primary)
+                        .lineLimit(1)
+
+                    Text(exercise.target ?? exercise.category)
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                        .lineLimit(1)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+                Image(systemName: "chevron.right")
+                    .font(.caption.bold())
+                    .foregroundColor(.secondary.opacity(0.5))
+            }
+            .padding()
+        }
+        .swipeActions(edge: .trailing) {
+            Button(role: .destructive) {
+                trainrViewModel.deleteCustomExercise(exercise)
+            } label: {
+                Label("Delete", systemImage: "trash")
+            }
+        }
+    }
 }

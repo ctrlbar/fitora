@@ -15,6 +15,8 @@ struct RoutineDetailView: View {
     @State private var countdownTime: TimeInterval = 60
     @State private var isTimerRunning = false
     @State private var countdownTimer: Timer?
+    @State private var draggingExerciseID: UUID?
+    @State private var hoverTargetIndex: Int?
     @Environment(\.presentationMode) var presentationMode
     
     private var routine: Routine? {
@@ -121,11 +123,31 @@ struct RoutineDetailView: View {
     
     @ViewBuilder
     private func exercisesList(routine: Routine, day: WorkoutDay) -> some View {
-        LazyVStack(spacing: 24) {
-            ForEach(day.exercises, id: \.id) { exercise in
+        LazyVStack(spacing: 8) {
+            ForEach(day.exercises.indices, id: \.self) { i in
+                // Drop target before each item to allow inserting above while hovering
+                Color.clear.frame(height: 1)
+                    .onDrop(of: ["public.text"], isTargeted: Binding(get: { hoverTargetIndex == i }, set: { hovering in
+                        if hovering {
+                            hoverTargetIndex = i
+                            if let dragging = draggingExerciseID {
+                                if let from = day.exercises.firstIndex(where: { $0.id == dragging }), from != i {
+                                    DispatchQueue.main.async {
+                                        viewModel.moveExercise(in: routine, day: day, from: from, to: i)
+                                    }
+                                }
+                            }
+                        } else {
+                            if hoverTargetIndex == i { hoverTargetIndex = nil }
+                        }
+                    })) { _ in
+                        return true
+                    }
+
+                let exercise = day.exercises[i]
                 exerciseCardWithDragDrop(exercise: exercise, routine: routine, day: day)
             }
-            
+
             if routine.isCustom {
                 dropTargetAtEnd(routine: routine, day: day)
             }
@@ -156,6 +178,7 @@ struct RoutineDetailView: View {
             }
         )
         .onDrag {
+            draggingExerciseID = exercise.id
             return NSItemProvider(object: exercise.id.uuidString as NSString)
         }
         .onDrop(of: ["public.text"], isTargeted: nil) { providers in
@@ -585,7 +608,9 @@ struct ExerciseCard: View {
             InlineSetRow(
                 set: $exercise.sets[i],
                 index: i + 1,
-                weightUnit: viewModel.weightUnit,
+                weightUnit: exercise.isTimeBased ? "s" : viewModel.weightUnit,
+                isTimeBased: exercise.isTimeBased,
+                showBlankIfZero: !routine.isCustom,
                 onUpdate: onUpdate,
                 calculate1RM: viewModel.calculate1RM,
                 onDelete: routine.isCustom ? {
@@ -627,7 +652,7 @@ struct ExerciseCard: View {
     private func addSetButton() -> some View {
         Button(action: {
             withAnimation {
-                let newSet = WorkoutSet(reps: 0, weight: 0, type: .working)
+                let newSet = WorkoutSet(reps: 0, weight: nil, type: .working)
                 exercise.sets.append(newSet)
                 onUpdate()
             }
@@ -690,12 +715,12 @@ struct InlineSetRow: View {
     @Binding var set: WorkoutSet
     let index: Int
     let weightUnit: String
+    let isTimeBased: Bool
+    let showBlankIfZero: Bool
     var onUpdate: () -> Void
     var calculate1RM: (Double, Int) -> Double
     var onDelete: (() -> Void)? = nil
     @State private var showingTypeInfo = false
-    @State private var weightText: String = ""
-    @State private var repsText: String = ""
     @FocusState private var focusedField: Field?
     
     enum Field: Hashable {
@@ -708,12 +733,7 @@ struct InlineSetRow: View {
             weightAndRepsFields()
             notesField()
         }
-        .onAppear {
-            initializeTextFields()
-        }
-        .onChange(of: focusedField) { new in
-            updateTextFieldsOnFocusChange(new)
-        }
+        
     }
     
     @ViewBuilder
@@ -797,9 +817,11 @@ A set continued until you cannot complete another rep with proper form.
     private func weightAndRepsFields() -> some View {
         HStack(spacing: 12) {
             weightField()
-            repsField()
-            
-            if set.type == .failure && set.reps > 0 {
+            if !isTimeBased {
+                repsField()
+            }
+
+            if !isTimeBased && set.type == .failure && set.reps > 0 {
                 oneRMDisplay()
             }
         }
@@ -808,23 +830,35 @@ A set continued until you cannot complete another rep with proper form.
     @ViewBuilder
     private func weightField() -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text("WEIGHT")
+            Text(isTimeBased ? "TIME" : "WEIGHT")
                 .font(.system(size: 10, weight: .bold))
                 .foregroundColor(.secondary)
             HStack(spacing: 4) {
-                TextField("0", text: $weightText)
-                    .keyboardType(.decimalPad)
-                    .font(.system(.body, design: .monospaced).bold())
-                    .frame(width: 60)
-                    .padding(10)
-                    .background(Color(UIColor.systemBackground))
-                    .cornerRadius(10)
-                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.secondary.opacity(0.2), lineWidth: 1))
-                    .focused($focusedField, equals: .weight)
-                    .onChange(of: weightText) { new in
-                        updateWeight(from: new)
+                TextField(showBlankIfZero ? "" : "0", text: Binding<String>(
+                    get: {
+                        guard let weight = set.weight else { return "" }
+                        if showBlankIfZero && weight == 0 { return "" }
+                        if floor(weight) == weight { return String(Int(weight)) }
+                        return String(weight)
+                    },
+                    set: { new in
+                        if let v = Double(new) {
+                            set.weight = v
+                        } else if new.isEmpty {
+                            set.weight = nil
+                        }
+                        onUpdate()
                     }
-                Text(weightUnit)
+                ))
+                .keyboardType(.decimalPad)
+                .font(.system(.body, design: .monospaced).bold())
+                .frame(width: 60)
+                .padding(10)
+                .background(Color(UIColor.systemBackground))
+                .cornerRadius(10)
+                .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.secondary.opacity(0.2), lineWidth: 1))
+                .focused($focusedField, equals: .weight)
+                Text(isTimeBased ? "s" : weightUnit)
                     .font(.caption.bold())
                     .foregroundColor(.secondary)
                     .fixedSize()
@@ -839,18 +873,21 @@ A set continued until you cannot complete another rep with proper form.
                 .font(.system(size: 10, weight: .bold))
                 .foregroundColor(.secondary)
             HStack(spacing: 4) {
-                TextField("0", text: $repsText)
-                    .keyboardType(.numberPad)
-                    .font(.system(.body, design: .monospaced).bold())
-                    .frame(width: 60)
-                    .padding(10)
-                    .background(Color(UIColor.systemBackground))
-                    .cornerRadius(10)
-                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.secondary.opacity(0.2), lineWidth: 1))
-                    .focused($focusedField, equals: .reps)
-                    .onChange(of: repsText) { new in
-                        updateReps(from: new)
+                TextField("0", text: Binding<String>(
+                    get: { String(set.reps) },
+                    set: { new in
+                        if let v = Int(new) { set.reps = v } else if new.isEmpty { set.reps = 0 }
+                        onUpdate()
                     }
+                ))
+                .keyboardType(.numberPad)
+                .font(.system(.body, design: .monospaced).bold())
+                .frame(width: 60)
+                .padding(10)
+                .background(Color(UIColor.systemBackground))
+                .cornerRadius(10)
+                .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.secondary.opacity(0.2), lineWidth: 1))
+                .focused($focusedField, equals: .reps)
                 Text("reps")
                     .font(.caption.bold())
                     .foregroundColor(.secondary)
@@ -866,7 +903,7 @@ A set continued until you cannot complete another rep with proper form.
             Text("EST. 1RM")
                 .font(.system(size: 10, weight: .bold))
                 .foregroundColor(.green)
-            Text("\(Int(calculate1RM(set.weight, set.reps))) \(weightUnit)")
+            Text("\(Int(calculate1RM(set.weight ?? 0, set.reps))) \(weightUnit)")
                 .font(.system(.subheadline, design: .rounded).bold())
                 .foregroundColor(.green)
                 .fixedSize()
@@ -884,51 +921,9 @@ A set continued until you cannot complete another rep with proper form.
             .onChange(of: set.notes) { _ in onUpdate() }
     }
     
-    private func initializeTextFields() {
-        if weightText.isEmpty {
-            if floor(set.weight) == set.weight {
-                weightText = String(Int(set.weight))
-            } else {
-                weightText = String(set.weight)
-            }
-        }
-        if repsText.isEmpty {
-            repsText = String(set.reps)
-        }
-    }
     
-    private func updateTextFieldsOnFocusChange(_ new: Field?) {
-        if new != .weight {
-            if floor(set.weight) == set.weight {
-                weightText = String(Int(set.weight))
-            } else {
-                weightText = String(set.weight)
-            }
-        }
-        if new != .reps {
-            repsText = String(set.reps)
-        }
-    }
     
-    private func updateWeight(from text: String) {
-        if let v = Double(text) {
-            set.weight = v
-            onUpdate()
-        } else if text.isEmpty {
-            set.weight = 0
-            onUpdate()
-        }
-    }
     
-    private func updateReps(from text: String) {
-        if let v = Int(text) {
-            set.reps = v
-            onUpdate()
-        } else if text.isEmpty {
-            set.reps = 0
-            onUpdate()
-        }
-    }
 
     private func typeColor(_ type: SetType) -> Color {
         switch type {

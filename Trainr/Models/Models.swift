@@ -11,7 +11,7 @@ enum SetType: String, CaseIterable, Codable, Identifiable {
 struct WorkoutSet: Identifiable, Codable, Hashable {
     var id = UUID()
     var reps: Int
-    var weight: Double
+    var weight: Double?
     var type: SetType
     var isCompleted: Bool = false
     var notes: String = ""
@@ -27,12 +27,13 @@ struct Exercise: Identifiable, Codable, Hashable {
     var isExpanded: Bool = false // Default to false for V5
     var imagePaths: [String] = [] // New field for ExerciseDB integration
     var isCompleted: Bool = false
+    var isTimeBased: Bool = false
     
     enum CodingKeys: String, CodingKey {
-        case id, name, category, target, notes, sets, isExpanded, imagePaths, isCompleted
+        case id, name, category, target, notes, sets, isExpanded, imagePaths, isCompleted, isTimeBased
     }
     
-    init(id: UUID = UUID(), name: String, category: String, target: String? = nil, notes: String = "", sets: [WorkoutSet] = [], isExpanded: Bool = false, imagePaths: [String] = []) {
+    init(id: UUID = UUID(), name: String, category: String, target: String? = nil, notes: String = "", sets: [WorkoutSet] = [], isExpanded: Bool = false, imagePaths: [String] = [], isTimeBased: Bool = false) {
         self.id = id
         self.name = name
         self.category = category
@@ -41,6 +42,7 @@ struct Exercise: Identifiable, Codable, Hashable {
         self.sets = sets
         self.isExpanded = isExpanded
         self.imagePaths = imagePaths
+        self.isTimeBased = isTimeBased
     }
 }
 

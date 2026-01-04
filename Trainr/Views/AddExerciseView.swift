@@ -3,6 +3,7 @@ import SwiftUI
 struct AddExerciseView: View {
     @ObservedObject var viewModel: TrainrViewModel
     @StateObject private var exerciseViewModel = ExerciseViewModel()
+    @State private var showingCreateCustom = false
     let routineID: UUID
     let dayID: UUID
     @Binding var isPresented: Bool
@@ -23,6 +24,40 @@ struct AddExerciseView: View {
                     ProgressView("Loading exercises...")
                 } else {
                     List {
+                        HStack {
+                            Spacer()
+                            Button(action: { showingCreateCustom = true }) {
+                                HStack {
+                                    Image(systemName: "plus.circle")
+                                    Text("Create Custom Exercise")
+                                }
+                            }
+                            Spacer()
+                        }
+                        // Built-ins
+                        Section(header: Text("Built-ins")) {
+                            Button(action: {
+                                if let day = day, let routine = routine {
+                                    let newExercise = Exercise(name: "Cardio", category: "Cardio", target: nil, isExpanded: true, imagePaths: [], isTimeBased: true)
+                                    viewModel.addExercise(to: day, in: routine, exercise: newExercise)
+                                    onAdd()
+                                    isPresented = false
+                                }
+                            }) {
+                                HStack {
+                                    Color.green.opacity(0.2)
+                                        .frame(width: 40, height: 40)
+                                        .cornerRadius(5)
+                                    VStack(alignment: .leading) {
+                                        Text("Cardio")
+                                            .font(.headline)
+                                        Text("Time")
+                                            .font(.caption)
+                                            .foregroundColor(.gray)
+                                    }
+                                }
+                            }
+                        }
                         if !viewModel.customExercises.isEmpty {
                             Section(header: Text("Custom Exercises")) {
                                 ForEach(viewModel.customExercises) { custom in
@@ -98,6 +133,9 @@ struct AddExerciseView: View {
                                 }
                             }
                         }
+                    }
+                    .sheet(isPresented: $showingCreateCustom) {
+                        CreateCustomExerciseView(trainrViewModel: viewModel, isPresented: $showingCreateCustom)
                     }
                 }
             }
