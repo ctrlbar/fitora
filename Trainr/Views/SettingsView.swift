@@ -25,19 +25,36 @@ struct SettingsView: View {
                         Text("Current Stats")
                             .font(.headline)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                        
-                        HStack {
-                            StatBox(title: "Weight", value: String(format: "%.1f", viewModel.userProfile.currentWeight), unit: viewModel.weightUnit)
-                            StatBox(title: "Body Fat", value: String(format: "%.1f", viewModel.userProfile.currentBodyFat), unit: "%")
-                        }
-                        
-                        HStack {
-                            StatBox(title: "Height", value: viewModel.formatHeight(viewModel.userProfile.height), unit: "")
-                            StatBox(title: "Age", value: "\(viewModel.userProfile.age)", unit: "yrs")
-                        }
-                        
-                        if let goal = viewModel.userProfile.goalWeight {
-                            StatBox(title: "Goal Weight", value: String(format: "%.1f", goal), unit: viewModel.weightUnit)
+
+                        if viewModel.userProfile.hasOnboarded && viewModel.userProfile.weightHistory.isEmpty {
+                            // Empty state - no stats entered yet
+                            VStack(spacing: 12) {
+                                Image(systemName: "chart.bar.doc.horizontal")
+                                    .font(.system(size: 40))
+                                    .foregroundColor(.secondary)
+                                Text("No stats recorded yet")
+                                    .font(.subheadline)
+                                    .foregroundColor(.secondary)
+                                Text("Add your stats below to get started")
+                                    .font(.caption)
+                                    .foregroundColor(.secondary)
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 30)
+                        } else {
+                            HStack {
+                                StatBox(title: "Weight", value: String(format: "%.1f", viewModel.userProfile.currentWeight), unit: viewModel.weightUnit)
+                                StatBox(title: "Body Fat", value: String(format: "%.1f", viewModel.userProfile.currentBodyFat), unit: "%")
+                            }
+
+                            HStack {
+                                StatBox(title: "Height", value: viewModel.formatHeight(viewModel.userProfile.height), unit: "")
+                                StatBox(title: "Age", value: "\(viewModel.userProfile.age)", unit: "yrs")
+                            }
+
+                            if let goal = viewModel.userProfile.goalWeight {
+                                StatBox(title: "Goal Weight", value: String(format: "%.1f", goal), unit: viewModel.weightUnit)
+                            }
                         }
                     }
                     .padding()
@@ -166,34 +183,7 @@ struct SettingsView: View {
                     .padding()
                     .background(Color(UIColor.secondarySystemBackground))
                     .cornerRadius(20)
-                    
-                    // App Maintenance
-                    VStack(alignment: .leading, spacing: 16) {
-                        Text("App Maintenance")
-                            .font(.headline)
-                        
-                        Button(action: {
-                            viewModel.refreshSamplePrograms()
-                            showingRefreshAlert = true
-                        }) {
-                            HStack {
-                                Image(systemName: "arrow.clockwise.circle.fill")
-                                Text("Refresh Sample Programs")
-                            }
-                            .frame(maxWidth: .infinity)
-                            .padding()
-                            .background(Color.orange.opacity(0.1))
-                            .foregroundColor(.orange)
-                            .cornerRadius(10)
-                        }
-                        .alert(isPresented: $showingRefreshAlert) {
-                            Alert(title: Text("Refreshed"), message: Text("Sample programs have been reloaded."), dismissButton: .default(Text("OK")))
-                        }
-                    }
-                    .padding()
-                    .background(Color(UIColor.secondarySystemBackground))
-                    .cornerRadius(20)
-                    
+
                     // Weight Graph & History
                     VStack(alignment: .leading) {
                         HStack {
@@ -293,6 +283,33 @@ struct SettingsView: View {
                                 }
                                 Divider()
                             }
+                        }
+                    }
+                    .padding()
+                    .background(Color(UIColor.secondarySystemBackground))
+                    .cornerRadius(20)
+
+                    // App Maintenance
+                    VStack(alignment: .leading, spacing: 16) {
+                        Text("App Maintenance")
+                            .font(.headline)
+
+                        Button(action: {
+                            viewModel.refreshSamplePrograms()
+                            showingRefreshAlert = true
+                        }) {
+                            HStack {
+                                Image(systemName: "arrow.clockwise.circle.fill")
+                                Text("Refresh Sample Programs")
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding()
+                            .background(Color.orange.opacity(0.1))
+                            .foregroundColor(.orange)
+                            .cornerRadius(10)
+                        }
+                        .alert(isPresented: $showingRefreshAlert) {
+                            Alert(title: Text("Refreshed"), message: Text("Sample programs have been reloaded."), dismissButton: .default(Text("OK")))
                         }
                     }
                     .padding()

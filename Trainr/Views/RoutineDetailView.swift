@@ -43,6 +43,53 @@ struct RoutineDetailView: View {
                     UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
                 }
             }
+
+            // Centered stopwatch (only shows during active workout)
+            if viewModel.isWorkoutInProgress && viewModel.activeDay?.id == dayID {
+                ToolbarItem(placement: .principal) {
+                    HStack(spacing: 6) {
+                        Image(systemName: "stopwatch.fill")
+                            .font(.system(size: 16, weight: .medium))
+                            .foregroundColor(.blue)
+
+                        Text(viewModel.formatTime(viewModel.elapsedTime))
+                            .font(.system(size: 16, weight: .semibold, design: .monospaced))
+                            .foregroundColor(.primary)
+                    }
+                }
+            }
+
+            // Rest timer button (only shows during active workout)
+            if viewModel.isWorkoutInProgress && viewModel.activeDay?.id == dayID {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button(action: {
+                        withAnimation {
+                            showingTimerPopup = true
+                        }
+                    }) {
+                        if isTimerRunning {
+                            // Show countdown when timer is running
+                            HStack(spacing: 4) {
+                                Image(systemName: "timer")
+                                    .font(.system(size: 16, weight: .medium))
+                                    .foregroundColor(.orange)
+                                Text(viewModel.formatTime(countdownTime))
+                                    .font(.system(size: 14, weight: .semibold, design: .monospaced))
+                                    .foregroundColor(.orange)
+                            }
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 6)
+                            .background(Color.orange.opacity(0.15))
+                            .cornerRadius(8)
+                        } else {
+                            // Show timer icon when not running
+                            Image(systemName: "timer")
+                                .font(.system(size: 20, weight: .medium))
+                                .foregroundColor(.blue)
+                        }
+                    }
+                }
+            }
         }
         .onAppear {
             if viewModel.isWorkoutInProgress && viewModel.activeDay?.id == dayID {
@@ -82,7 +129,7 @@ struct RoutineDetailView: View {
             }
         }
     }
-    
+
     @ViewBuilder
     private func headerSection(routine: Routine) -> some View {
         VStack(spacing: 8) {
@@ -742,12 +789,12 @@ struct InlineSetRow: View {
             Text("SET \(index)")
                 .font(.system(size: 12, weight: .black))
                 .foregroundColor(.secondary)
-            
+
             Spacer()
-            
+
             setTypeMenu()
             infoButton()
-            
+
             if let onDelete = onDelete {
                 deleteButton(action: onDelete)
             }

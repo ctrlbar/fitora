@@ -69,6 +69,17 @@ struct CompletedWorkout: Identifiable, Codable, Hashable {
     var exercises: [Exercise]
 }
 
+struct PRRecord: Identifiable, Hashable {
+    var id = UUID()
+    var exerciseName: String
+    var weight: Double
+    var previousBest: Double
+
+    var improvement: Double {
+        weight - previousBest
+    }
+}
+
 struct BodyStatLog: Identifiable, Codable, Hashable {
     var id = UUID()
     var date: Date

@@ -15,6 +15,7 @@ class TrainrViewModel: ObservableObject {
     @Published var elapsedTime: TimeInterval = 0
     @Published var isViewingActiveWorkout = false
     @Published var lastCompletedWorkout: CompletedWorkout?
+    @Published var lastPRRecords: [PRRecord] = []
     @Published var showWorkoutSummary = false
     @Published var isDataLoaded = false
     private var workoutTimer: Timer?
@@ -212,9 +213,12 @@ class TrainrViewModel: ObservableObject {
            let exerciseIndex = routines[routineIndex].days[dayIndex].exercises.firstIndex(where: { $0.id == exercise.id }) {
             routines[routineIndex].days[dayIndex].exercises[exerciseIndex] = exercise
             saveRoutines()
-            
-            // Auto-sync to history for stats chart
-            syncExerciseToHistory(exercise, routineName: routine.name, dayName: day.name)
+
+            // Only sync to history during active workout
+            // finishWorkout() will handle logging when workout completes
+            if isWorkoutInProgress {
+                syncExerciseToHistory(exercise, routineName: routine.name, dayName: day.name)
+            }
         }
     }
     
@@ -313,7 +317,43 @@ class TrainrViewModel: ObservableObject {
         
         // Filter only completed exercises
         let completedExercises = day.exercises.filter { $0.isCompleted }
-        
+
+        // Detect PRs for completed exercises
+        var prExercises: [PRRecord] = []
+        print("🔍 PR Detection: Checking \(completedExercises.count) completed exercises")
+
+        for exercise in completedExercises {
+            print("  📝 Exercise: \(exercise.name)")
+
+            // Skip time-based exercises (cardio)
+            guard !exercise.isTimeBased else {
+                print("    ⏭️  Skipped (time-based)")
+                continue
+            }
+
+            let maxWeight = exercise.sets.compactMap { $0.weight }.max() ?? 0
+            print("    ⚖️  Max weight this workout: \(maxWeight)")
+
+            if maxWeight > 0 {
+                let (isPR, previousBest) = checkForPersonalRecord(exerciseName: exercise.name, newWeight: maxWeight)
+                print("    📊 Previous best: \(previousBest ?? 0), Is PR: \(isPR)")
+
+                if isPR, let previous = previousBest {
+                    print("    🎉 PR DETECTED!")
+                    prExercises.append(PRRecord(
+                        exerciseName: exercise.name,
+                        weight: maxWeight,
+                        previousBest: previous
+                    ))
+                }
+            }
+        }
+
+        print("✅ Total PRs detected: \(prExercises.count)")
+
+        // Store PRs for display in summary
+        lastPRRecords = prExercises
+
         let completed = CompletedWorkout(
             date: Date(),
             routineName: routine.name,
@@ -382,6 +422,7 @@ class TrainrViewModel: ObservableObject {
         activeDay = nil
         elapsedTime = 0
         isViewingActiveWorkout = false
+        lastPRRecords = []  // Clear PRs when workout is dismissed
     }
     
     func logWorkout(routine: Routine, day: WorkoutDay) {
@@ -419,7 +460,28 @@ class TrainrViewModel: ObservableObject {
         }
         return history.sorted { $0.0 < $1.0 }
     }
-    
+
+    private func checkForPersonalRecord(exerciseName: String, newWeight: Double) -> (isPR: Bool, previousBest: Double?) {
+        let history = getExerciseHistory(name: exerciseName)
+        print("      🔎 History for '\(exerciseName)': \(history.count) workouts")
+
+        // Only show PR if user has previously logged this exercise
+        guard !history.isEmpty else {
+            print("      ❌ No history - first time doing this exercise")
+            return (false, nil)  // First time doing this exercise, don't show PR
+        }
+
+        // Get all historical max weights and find the overall best
+        let allMaxWeights = history.map { $0.1 }
+        let previousMax = allMaxWeights.max() ?? 0
+        print("      📈 Historical weights: \(allMaxWeights)")
+        print("      🏆 Previous max: \(previousMax), New weight: \(newWeight)")
+
+        let isPR = newWeight > previousMax
+
+        return (isPR, previousMax > 0 ? previousMax : nil)
+    }
+
     func deleteHistoryItem(at offsets: IndexSet, for exerciseName: String) {
         let history = getExerciseHistory(name: exerciseName)
         let itemsToDelete = offsets.map { history[$0] }

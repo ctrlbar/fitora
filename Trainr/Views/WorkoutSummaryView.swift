@@ -81,6 +81,55 @@ struct WorkoutSummaryView: View {
                             }
                         }
                         .padding(.horizontal)
+
+                        // Personal Records Section
+                        if !viewModel.lastPRRecords.isEmpty {
+                            VStack(alignment: .leading, spacing: 16) {
+                                HStack(spacing: 8) {
+                                    Image(systemName: "star.fill")
+                                        .font(.title2)
+                                        .foregroundColor(.yellow)
+                                    Text("Personal Records!")
+                                        .font(.title3.bold())
+                                }
+                                .padding(.top, 8)
+
+                                VStack(spacing: 12) {
+                                    ForEach(viewModel.lastPRRecords) { pr in
+                                        HStack {
+                                            VStack(alignment: .leading, spacing: 4) {
+                                                Text(pr.exerciseName)
+                                                    .font(.subheadline.bold())
+                                                Text("Previous: \(formatWeight(pr.previousBest)) \(viewModel.weightUnit)")
+                                                    .font(.caption)
+                                                    .foregroundColor(.secondary)
+                                            }
+
+                                            Spacer()
+
+                                            VStack(alignment: .trailing, spacing: 4) {
+                                                Text(formatWeight(pr.weight) + " \(viewModel.weightUnit)")
+                                                    .font(.headline.bold())
+                                                    .foregroundColor(.green)
+                                                Text("+\(formatWeight(pr.improvement)) \(viewModel.weightUnit)")
+                                                    .font(.caption.bold())
+                                                    .foregroundColor(.green)
+                                            }
+                                        }
+                                        .padding()
+                                        .background(
+                                            RoundedRectangle(cornerRadius: 12)
+                                                .fill(Color.yellow.opacity(0.1))
+                                                .overlay(
+                                                    RoundedRectangle(cornerRadius: 12)
+                                                        .stroke(Color.yellow.opacity(0.3), lineWidth: 2)
+                                                )
+                                        )
+                                    }
+                                }
+                            }
+                            .padding(.horizontal)
+                        }
                     }
                 }
                 .padding(.bottom, 30)
@@ -102,6 +151,13 @@ struct WorkoutSummaryView: View {
         let formatter = DateFormatter()
         formatter.dateStyle = .medium
         return formatter.string(from: date)
+    }
+
+    private func formatWeight(_ weight: Double) -> String {
+        if floor(weight) == weight {
+            return String(Int(weight))
+        }
+        return String(format: "%.1f", weight)
     }
 }
 

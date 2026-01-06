@@ -9,13 +9,28 @@ struct LogView: View {
     var body: some View {
         NavigationView {
             VStack(spacing: 0) {
-                // Calendar Header
-                DatePicker("Select Date", selection: $selectedDate, displayedComponents: [.date])
-                    .datePickerStyle(.graphical)
-                    .padding()
-                    .background(Color(UIColor.secondarySystemBackground))
-                    .cornerRadius(20)
-                    .padding()
+                // Calendar Header with workout indicator
+                VStack(spacing: 12) {
+                    DatePicker("Select Date", selection: $selectedDate, displayedComponents: [.date])
+                        .datePickerStyle(.graphical)
+                        .tint(workoutsForDate(selectedDate).isEmpty ? .blue : .green)
+
+                    // Workout indicator
+                    if !workoutsForDate(selectedDate).isEmpty {
+                        HStack(spacing: 6) {
+                            Circle()
+                                .fill(Color.green)
+                                .frame(width: 8, height: 8)
+                            Text("\(workoutsForDate(selectedDate).count) workout\(workoutsForDate(selectedDate).count == 1 ? "" : "s") logged")
+                                .font(.caption)
+                                .foregroundColor(.secondary)
+                        }
+                    }
+                }
+                .padding()
+                .background(Color(UIColor.secondarySystemBackground))
+                .cornerRadius(20)
+                .padding()
                     
                     // Workouts for Selected Day
                     VStack(alignment: .leading, spacing: 12) {
