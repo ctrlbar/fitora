@@ -1,19 +1,23 @@
 import SwiftUI
+import UIKit
 
 struct LogView: View {
     @ObservedObject var viewModel: TrainrViewModel
     @State private var selectedDate = Date()
     @State private var showingAddManual = false
     @State private var filteredWorkouts: [CompletedWorkout] = []
-    
+
     var body: some View {
         NavigationView {
             VStack(spacing: 0) {
                 // Calendar Header with workout indicator
-                VStack(spacing: 12) {
-                    DatePicker("Select Date", selection: $selectedDate, displayedComponents: [.date])
-                        .datePickerStyle(.graphical)
-                        .tint(workoutsForDate(selectedDate).isEmpty ? .blue : .green)
+                VStack(spacing: 8) {
+                    CustomCalendarView(
+                        selectedDate: $selectedDate,
+                        workoutDates: getWorkoutDates()
+                    )
+                    .padding(.horizontal, 12)
+                    .padding(.top, 12)
 
                     // Workout indicator
                     if !workoutsForDate(selectedDate).isEmpty {
@@ -25,12 +29,16 @@ struct LogView: View {
                                 .font(.caption)
                                 .foregroundColor(.secondary)
                         }
+                        .padding(.bottom, 8)
+                    } else {
+                        Spacer()
+                            .frame(height: 4)
                     }
                 }
-                .padding()
                 .background(Color(UIColor.secondarySystemBackground))
-                .cornerRadius(20)
-                .padding()
+                .cornerRadius(16)
+                .padding(.horizontal, 16)
+                .padding(.top, 8)
                     
                     // Workouts for Selected Day
                     VStack(alignment: .leading, spacing: 12) {
@@ -40,10 +48,12 @@ struct LogView: View {
                             Spacer()
                             Button(action: { showingAddManual = true }) {
                                 Image(systemName: "plus.circle.fill")
+                                    .font(.title2)
                                     .foregroundColor(.blue)
                             }
                         }
-                        .padding(.horizontal)
+                        .padding(.horizontal, 16)
+                        .padding(.top, 16)
                         
                         let workouts = filteredWorkouts
                     
@@ -103,6 +113,18 @@ struct LogView: View {
     
     private func workoutsForDate(_ date: Date) -> [CompletedWorkout] {
         viewModel.workoutHistory.filter { Calendar.current.isDate($0.date, inSameDayAs: date) }
+    }
+
+    private func getWorkoutDates() -> Set<DateComponents> {
+        let calendar = Calendar.current
+        var dateComponentsSet = Set<DateComponents>()
+
+        for workout in viewModel.workoutHistory {
+            let components = calendar.dateComponents([.year, .month, .day], from: workout.date)
+            dateComponentsSet.insert(components)
+        }
+
+        return dateComponentsSet
     }
 }
 
@@ -183,6 +205,165 @@ struct AddManualWorkoutView: View {
                     }
                 }
             }
+        }
+    }
+}
+
+// MARK: - Custom Calendar View with Workout Highlights
+struct CustomCalendarView: View {
+    @Binding var selectedDate: Date
+    let workoutDates: Set<DateComponents>
+    @State private var currentMonth: Date = Date()
+
+    private let calendar = Calendar.current
+    private let daysOfWeek = ["S", "M", "T", "W", "T", "F", "S"]
+
+    var body: some View {
+        VStack(spacing: 12) {
+            // Month navigation header
+            HStack {
+                Button(action: { changeMonth(by: -1) }) {
+                    Image(systemName: "chevron.left.circle.fill")
+                        .font(.title3)
+                        .foregroundColor(.blue)
+                }
+
+                Spacer()
+
+                Text(monthYearString(from: currentMonth))
+                    .font(.headline)
+
+                Spacer()
+
+                Button(action: { changeMonth(by: 1) }) {
+                    Image(systemName: "chevron.right.circle.fill")
+                        .font(.title3)
+                        .foregroundColor(.blue)
+                }
+            }
+            .padding(.horizontal, 8)
+            .padding(.top, 4)
+
+            // Days of week header
+            HStack(spacing: 4) {
+                ForEach(daysOfWeek, id: \.self) { day in
+                    Text(day)
+                        .font(.caption2.bold())
+                        .foregroundColor(.secondary)
+                        .frame(maxWidth: .infinity)
+                }
+            }
+            .padding(.horizontal, 4)
+
+            // Calendar grid
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 3), count: 7), spacing: 4) {
+                ForEach(getDaysInMonth(), id: \.self) { date in
+                    if let date = date {
+                        DayCell(
+                            date: date,
+                            isSelected: calendar.isDate(date, inSameDayAs: selectedDate),
+                            hasWorkout: hasWorkout(on: date),
+                            isCurrentMonth: calendar.isDate(date, equalTo: currentMonth, toGranularity: .month)
+                        )
+                        .onTapGesture {
+                            selectedDate = date
+                        }
+                    } else {
+                        Color.clear
+                            .frame(height: 36)
+                    }
+                }
+            }
+            .padding(.horizontal, 4)
+            .padding(.bottom, 4)
+        }
+    }
+
+    private func getDaysInMonth() -> [Date?] {
+        guard let monthInterval = calendar.dateInterval(of: .month, for: currentMonth),
+              let monthFirstWeek = calendar.dateInterval(of: .weekOfMonth, for: monthInterval.start) else {
+            return []
+        }
+
+        var days: [Date?] = []
+        let monthStart = monthInterval.start
+        let monthEnd = monthInterval.end
+
+        // Get first day of the first week
+        var currentDate = monthFirstWeek.start
+
+        // Generate 42 days (6 weeks) to cover all possible month layouts
+        for _ in 0..<42 {
+            if currentDate < monthStart || currentDate >= monthEnd {
+                days.append(nil) // Empty cell for days outside current month
+            } else {
+                days.append(currentDate)
+            }
+            currentDate = calendar.date(byAdding: .day, value: 1, to: currentDate)!
+        }
+
+        return days
+    }
+
+    private func hasWorkout(on date: Date) -> Bool {
+        let components = calendar.dateComponents([.year, .month, .day], from: date)
+        return workoutDates.contains(components)
+    }
+
+    private func changeMonth(by value: Int) {
+        if let newMonth = calendar.date(byAdding: .month, value: value, to: currentMonth) {
+            currentMonth = newMonth
+        }
+    }
+
+    private func monthYearString(from date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "MMMM yyyy"
+        return formatter.string(from: date)
+    }
+}
+
+struct DayCell: View {
+    let date: Date
+    let isSelected: Bool
+    let hasWorkout: Bool
+    let isCurrentMonth: Bool
+
+    var body: some View {
+        ZStack {
+            // Background circle for selected day
+            if isSelected {
+                Circle()
+                    .fill(Color.blue)
+                    .shadow(color: Color.blue.opacity(0.3), radius: 4, x: 0, y: 2)
+            }
+
+            // Background for workout days
+            if hasWorkout && !isSelected {
+                Circle()
+                    .fill(Color.green.opacity(0.15))
+                    .overlay(
+                        Circle()
+                            .strokeBorder(Color.green.opacity(0.5), lineWidth: 1.5)
+                    )
+            }
+
+            // Day number
+            Text("\(Calendar.current.component(.day, from: date))")
+                .font(.system(size: 14, weight: isSelected ? .semibold : (hasWorkout ? .medium : .regular)))
+                .foregroundColor(textColor)
+        }
+        .frame(height: 36)
+        .opacity(isCurrentMonth ? 1.0 : 0.25)
+    }
+
+    private var textColor: Color {
+        if isSelected {
+            return .white
+        } else if hasWorkout {
+            return .green
+        } else {
+            return .primary
         }
     }
 }
