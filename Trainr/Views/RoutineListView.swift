@@ -16,6 +16,8 @@ struct RoutineListView: View {
         case custom
     }
     
+    @Environment(\.presentationMode) var presentationMode
+
     var body: some View {
         ScrollView {
             LazyVStack(spacing: 20) {
@@ -73,6 +75,17 @@ struct RoutineListView: View {
         .background(Color(UIColor.systemBackground).ignoresSafeArea())
         .alert(isPresented: $showingCopyAlert) {
             Alert(title: Text("Success"), message: Text("Program added to My Routines"), dismissButton: .default(Text("OK")))
+        }
+        .onAppear {
+            // Advance tutorial when user taps on Sample Programs button
+            if filter == .sample && viewModel.currentTutorialStep?.id == "programs_sample" {
+                viewModel.advanceTutorialStep()
+            }
+        }
+        .onChange(of: viewModel.currentTutorialStep?.id) { _ in
+            if viewModel.currentTutorialStep?.id == "programs_create" {
+                presentationMode.wrappedValue.dismiss()
+            }
         }
         .sheet(item: $renamingRoutine) { routine in
             RenameSheet(title: "Rename Program", name: $newName) {

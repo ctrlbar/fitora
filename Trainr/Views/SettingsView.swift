@@ -65,6 +65,7 @@ struct SettingsView: View {
                     VStack(alignment: .leading, spacing: 16) {
                         Text("Update Stats")
                             .font(.headline)
+                            .tutorialBeacon(isCurrentStep: viewModel.currentTutorialStep?.targetViewID == "update_stats_section", showArrow: viewModel.currentTutorialStep?.showArrow ?? true, stepId: viewModel.currentTutorialStep?.id ?? "")
                         
                         VStack(spacing: 16) {
                             if viewModel.userProfile.unitSystem == .metric {
@@ -196,7 +197,8 @@ struct SettingsView: View {
                                     .foregroundColor(.blue)
                             }
                         }
-                        
+                        .tutorialBeacon(isCurrentStep: viewModel.currentTutorialStep?.targetViewID == "weight_graph", showArrow: viewModel.currentTutorialStep?.showArrow ?? true, stepId: viewModel.currentTutorialStep?.id ?? "")
+
                         Picker("Range", selection: $selectedRange) {
                             ForEach(GraphRange.allCases) { range in
                                 Text(range.rawValue).tag(range)
@@ -311,10 +313,25 @@ struct SettingsView: View {
                         .alert(isPresented: $showingRefreshAlert) {
                             Alert(title: Text("Refreshed"), message: Text("Sample programs have been reloaded."), dismissButton: .default(Text("OK")))
                         }
+
+                        Button(action: {
+                            viewModel.restartTutorial()
+                        }) {
+                            HStack {
+                                Image(systemName: "questionmark.circle.fill")
+                                Text("Replay Tutorial")
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding()
+                            .background(Color.blue.opacity(0.1))
+                            .foregroundColor(.blue)
+                            .cornerRadius(10)
+                        }
                     }
                     .padding()
                     .background(Color(UIColor.secondarySystemBackground))
                     .cornerRadius(20)
+                    .tutorialBeacon(isCurrentStep: viewModel.currentTutorialStep?.targetViewID == "app_maintenance_section", showArrow: viewModel.currentTutorialStep?.showArrow ?? true, stepId: viewModel.currentTutorialStep?.id ?? "")
                 }
                 .padding()
             }

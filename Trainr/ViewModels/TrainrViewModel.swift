@@ -690,4 +690,95 @@ class TrainrViewModel: ObservableObject {
         routines[rIndex].days[dIndex].exercises = exercises
         saveRoutines()
     }
+
+    // MARK: - Tutorial Management
+    func startTutorial() {
+        userProfile.tutorialProgress.hasStartedTutorial = true
+        userProfile.tutorialProgress.currentSection = .introduction
+        userProfile.tutorialProgress.currentStepIndex = 0
+        userProfile.tutorialProgress.hasSeenTutorialPrompt = true
+        saveProfile()
+    }
+
+    func advanceTutorialStep() {
+        guard let currentSection = userProfile.tutorialProgress.currentSection else { return }
+        let steps = TutorialData.steps(for: currentSection)
+
+        if userProfile.tutorialProgress.currentStepIndex < steps.count - 1 {
+            // Move to next step in current section
+            userProfile.tutorialProgress.currentStepIndex += 1
+        } else {
+            // Move to next section
+            moveToNextTutorialSection()
+        }
+        saveProfile()
+    }
+
+    func goBackTutorialStep() {
+        guard let currentSection = userProfile.tutorialProgress.currentSection else { return }
+
+        if userProfile.tutorialProgress.currentStepIndex > 0 {
+            // Go back one step in current section
+            userProfile.tutorialProgress.currentStepIndex -= 1
+        } else {
+            // Go back to previous section
+            moveToPreviousTutorialSection()
+        }
+        saveProfile()
+    }
+
+    private func moveToPreviousTutorialSection() {
+        guard let current = userProfile.tutorialProgress.currentSection else { return }
+
+        if let currentIndex = TutorialSection.allCases.firstIndex(of: current),
+           currentIndex > 0 {
+            let previousSection = TutorialSection.allCases[currentIndex - 1]
+            userProfile.tutorialProgress.currentSection = previousSection
+            let steps = TutorialData.steps(for: previousSection)
+            userProfile.tutorialProgress.currentStepIndex = max(0, steps.count - 1)
+        }
+        // If already at first section, stay at first step
+    }
+
+    func skipTutorial() {
+        userProfile.tutorialProgress.hasCompletedTutorial = true
+        userProfile.tutorialProgress.hasSeenTutorialPrompt = true
+        userProfile.tutorialProgress.currentSection = nil
+        saveProfile()
+    }
+
+    func restartTutorial() {
+        userProfile.tutorialProgress = TutorialProgress()
+        startTutorial()
+    }
+
+    private func moveToNextTutorialSection() {
+        guard let current = userProfile.tutorialProgress.currentSection else { return }
+
+        // Mark current section as completed
+        userProfile.tutorialProgress.completedSections.insert(current.rawValue)
+
+        // Find next section
+        if let currentIndex = TutorialSection.allCases.firstIndex(of: current),
+           currentIndex < TutorialSection.allCases.count - 1 {
+            userProfile.tutorialProgress.currentSection = TutorialSection.allCases[currentIndex + 1]
+            userProfile.tutorialProgress.currentStepIndex = 0
+        } else {
+            // Tutorial complete
+            userProfile.tutorialProgress.hasCompletedTutorial = true
+            userProfile.tutorialProgress.currentSection = nil
+        }
+    }
+
+    var currentTutorialStep: TutorialStep? {
+        guard let section = userProfile.tutorialProgress.currentSection else { return nil }
+        let steps = TutorialData.steps(for: section)
+        guard userProfile.tutorialProgress.currentStepIndex < steps.count else { return nil }
+        return steps[userProfile.tutorialProgress.currentStepIndex]
+    }
+
+    var isTutorialActive: Bool {
+        userProfile.tutorialProgress.hasStartedTutorial &&
+        !userProfile.tutorialProgress.hasCompletedTutorial
+    }
 }

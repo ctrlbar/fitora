@@ -9,33 +9,49 @@ struct ContentView: View {
     @State private var overlayOffset = CGSize.zero
     @State private var lastOverlayOffset = CGSize.zero
     @State private var isOverlayMinimized = false
+    @State private var showTutorialPrompt = false
+    @State private var showSkipConfirmation = false
+    @State private var selectedTab = 0
     
     var body: some View {
         if isActive {
             if showOnboarding {
                 OnboardingView(viewModel: viewModel, isPresented: $showOnboarding)
+                    .onDisappear {
+                        if !viewModel.userProfile.tutorialProgress.hasSeenTutorialPrompt {
+                            showTutorialPrompt = true
+                        }
+                    }
             } else {
                 ZStack(alignment: .bottom) {
-                    TabView {
+                    TabView(selection: $selectedTab) {
                         HomeView(viewModel: viewModel)
                             .tabItem {
                                 Label("Home", systemImage: "house.fill")
                             }
-                        
+                            .tag(0)
+                            .tutorialBeacon(isCurrentStep: viewModel.currentTutorialStep?.targetViewID == "home_tab", showArrow: viewModel.currentTutorialStep?.showArrow ?? true, stepId: viewModel.currentTutorialStep?.id ?? "")
+
                         ExerciseListView(trainrViewModel: viewModel)
                             .tabItem {
                                 Label("Exercises", systemImage: "figure.strengthtraining.traditional")
                             }
-                        
+                            .tag(1)
+                            .tutorialBeacon(isCurrentStep: viewModel.currentTutorialStep?.targetViewID == "exercises_tab", showArrow: viewModel.currentTutorialStep?.showArrow ?? true, stepId: viewModel.currentTutorialStep?.id ?? "")
+
                         LogView(viewModel: viewModel)
                             .tabItem {
                                 Label("Log", systemImage: "calendar")
                             }
-                        
+                            .tag(2)
+                            .tutorialBeacon(isCurrentStep: viewModel.currentTutorialStep?.targetViewID == "log_tab", showArrow: viewModel.currentTutorialStep?.showArrow ?? true, stepId: viewModel.currentTutorialStep?.id ?? "")
+
                         SettingsView(viewModel: viewModel)
                             .tabItem {
                                 Label("Settings", systemImage: "gearshape.fill")
                             }
+                            .tag(3)
+                            .tutorialBeacon(isCurrentStep: viewModel.currentTutorialStep?.targetViewID == "settings_tab", showArrow: viewModel.currentTutorialStep?.showArrow ?? true, stepId: viewModel.currentTutorialStep?.id ?? "")
                     }
                     .accentColor(.blue)
                     
@@ -57,10 +73,62 @@ struct ContentView: View {
                             )
                             .transition(.move(edge: .bottom).combined(with: .opacity))
                     }
+
+                    // Tutorial overlay
+                    if viewModel.isTutorialActive, let step = viewModel.currentTutorialStep {
+                        TutorialOverlayView(
+                            viewModel: viewModel,
+                            currentStep: step,
+                            selectedTab: $selectedTab,
+                            onNext: { viewModel.advanceTutorialStep() },
+                            onSkip: { viewModel.skipTutorial() },
+                            onBack: { viewModel.goBackTutorialStep() }
+                        )
+                    }
+                }
+                // Centralized tutorial tab navigation
+                .onChange(of: viewModel.currentTutorialStep?.id) { _ in
+                    guard let step = viewModel.currentTutorialStep else { return }
+                    withAnimation(.easeInOut(duration: 0.3)) {
+                        switch step.targetViewID {
+                        // Exercises tab
+                        case "exercise_search", "create_custom_exercise_button":
+                            selectedTab = 1
+                        // Log tab
+                        case "calendar_view", "add_manual_workout_button":
+                            selectedTab = 2
+                        // Settings tab
+                        case "update_stats_section", "weight_graph", "app_maintenance_section":
+                            selectedTab = 3
+                        // Home tab (default for most steps)
+                        case "home_header", "my_programs_text", "sample_programs_button", "sample_programs_list",
+                             "new_program_button", "active_program_text", "start_workout_button":
+                            selectedTab = 0
+                        default:
+                            break
+                        }
+                    }
                 }
                 .preferredColorScheme(.dark)
                 .sheet(isPresented: $viewModel.showWorkoutSummary) {
                     WorkoutSummaryView(viewModel: viewModel)
+                }
+                .alert("Start Tutorial?", isPresented: $showTutorialPrompt) {
+                    Button("Start Tutorial") {
+                        viewModel.startTutorial()
+                    }
+                    Button("Skip") {
+                        showSkipConfirmation = true
+                    }
+                } message: {
+                    Text("Take a quick tour to learn how to use Trainr effectively.")
+                }
+                .alert("Tutorial Available in Settings", isPresented: $showSkipConfirmation) {
+                    Button("OK") {
+                        viewModel.skipTutorial()
+                    }
+                } message: {
+                    Text("You can find the tutorial anytime in the Settings tab.")
                 }
             }
         } else {

@@ -18,6 +18,7 @@ struct LogView: View {
                     )
                     .padding(.horizontal, 12)
                     .padding(.top, 12)
+                    .tutorialBeacon(isCurrentStep: viewModel.currentTutorialStep?.targetViewID == "calendar_view", showArrow: viewModel.currentTutorialStep?.showArrow ?? true, stepId: viewModel.currentTutorialStep?.id ?? "")
 
                     // Workout indicator
                     if !workoutsForDate(selectedDate).isEmpty {
@@ -51,6 +52,7 @@ struct LogView: View {
                                     .font(.title2)
                                     .foregroundColor(.blue)
                             }
+                            .tutorialBeacon(isCurrentStep: viewModel.currentTutorialStep?.targetViewID == "add_manual_workout_button", showArrow: viewModel.currentTutorialStep?.showArrow ?? true, stepId: viewModel.currentTutorialStep?.id ?? "")
                         }
                         .padding(.horizontal, 16)
                         .padding(.top, 16)

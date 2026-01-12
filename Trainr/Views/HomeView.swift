@@ -16,16 +16,19 @@ struct HomeView: View {
                         Spacer()
                     }
                     .padding(.horizontal)
+                    .tutorialBeacon(isCurrentStep: viewModel.currentTutorialStep?.targetViewID == "home_header", showArrow: viewModel.currentTutorialStep?.showArrow ?? true, stepId: viewModel.currentTutorialStep?.id ?? "")
                     
                     // Quick Actions
                     HStack(spacing: 15) {
                         NavigationLink(destination: RoutineListView(viewModel: viewModel, filter: .sample)) {
                             QuickActionButton(title: "Sample Programs", icon: "list.bullet.clipboard", color: .orange)
                         }
+                        .tutorialBeacon(isCurrentStep: viewModel.currentTutorialStep?.targetViewID == "sample_programs_button", showArrow: viewModel.currentTutorialStep?.showArrow ?? true, stepId: viewModel.currentTutorialStep?.id ?? "")
 
                         Button(action: { showingCreateRoutine = true }) {
                             QuickActionButton(title: "New Program", icon: "plus", color: .blue)
                         }
+                        .tutorialBeacon(isCurrentStep: viewModel.currentTutorialStep?.targetViewID == "new_program_button", showArrow: viewModel.currentTutorialStep?.showArrow ?? true, stepId: viewModel.currentTutorialStep?.id ?? "")
                     }
                     .padding(.horizontal)
                     
@@ -35,8 +38,10 @@ struct HomeView: View {
                             Text("Active Program")
                                 .font(.title3)
                                 .fontWeight(.bold)
+                                .tutorialBeacon(isCurrentStep: viewModel.currentTutorialStep?.targetViewID == "active_program_text", showArrow: viewModel.currentTutorialStep?.showArrow ?? true, stepId: viewModel.currentTutorialStep?.id ?? "")
                             Spacer()
                         }
+
                         if let active = viewModel.activeRoutine {
                             RoutineDisclosureGroup(viewModel: viewModel, routine: active)
                                 .padding(.vertical, 4)
@@ -68,6 +73,7 @@ struct HomeView: View {
                             Text("My Programs")
                                 .font(.title2)
                                 .fontWeight(.bold)
+                                .tutorialBeacon(isCurrentStep: viewModel.currentTutorialStep?.targetViewID == "my_programs_text", showArrow: viewModel.currentTutorialStep?.showArrow ?? true, stepId: viewModel.currentTutorialStep?.id ?? "")
                             Spacer()
                             NavigationLink(destination: RoutineListView(viewModel: viewModel, filter: .custom)) {
                                 Text("Manage")
@@ -75,9 +81,9 @@ struct HomeView: View {
                                     .foregroundColor(.blue)
                             }
                         }
-                        
+
                         let customRoutines = viewModel.routines.filter { $0.isCustom }
-                        
+
                         if customRoutines.isEmpty {
                             EmptyRoutinesView()
                         } else {
@@ -204,16 +210,26 @@ struct RoutineDisclosureGroup: View {
                         }
                     Spacer()
                     if showSetActive {
-                        Button(action: {
-                            viewModel.setActiveRoutine(routine)
-                        }) {
-                            Text("Set Active")
+                        if viewModel.activeRoutine?.id == routine.id {
+                            Text("Active")
                                 .font(.caption2)
+                                .fontWeight(.bold)
+                                .foregroundColor(.green)
                                 .padding(6)
-                                .background(Color.blue.opacity(0.12))
+                                .background(Color.green.opacity(0.12))
                                 .cornerRadius(8)
+                        } else {
+                            Button(action: {
+                                viewModel.setActiveRoutine(routine)
+                            }) {
+                                Text("Set Active")
+                                    .font(.caption2)
+                                    .padding(6)
+                                    .background(Color.blue.opacity(0.12))
+                                    .cornerRadius(8)
+                            }
+                            .buttonStyle(PlainButtonStyle())
                         }
-                        .buttonStyle(PlainButtonStyle())
                     }
                 }
             }

@@ -107,6 +107,7 @@ struct UserProfile: Codable {
     var goalWeight: Double?
     var unitSystem: UnitSystem = .imperial
     var hasOnboarded: Bool = false
+    var tutorialProgress: TutorialProgress = TutorialProgress()
 }
 
 enum GraphRange: String, CaseIterable, Identifiable {

@@ -18,15 +18,16 @@ struct WorkoutSummaryView: View {
                                 .font(.system(size: 50))
                                 .foregroundColor(.yellow)
                         }
-                        
+
                         Text("Workout Complete!")
                             .font(.system(.largeTitle, design: .rounded).bold())
-                        
+
                         Text("Great job on finishing your workout.")
                             .font(.subheadline)
                             .foregroundColor(.secondary)
                     }
                     .padding(.top, 20)
+                    .tutorialBeacon(isCurrentStep: viewModel.currentTutorialStep?.targetViewID == "workout_summary", showArrow: viewModel.currentTutorialStep?.showArrow ?? true, stepId: viewModel.currentTutorialStep?.id ?? "")
                     
                     if let workout = viewModel.lastCompletedWorkout {
                         // Stats Card
@@ -129,6 +130,7 @@ struct WorkoutSummaryView: View {
                                 }
                             }
                             .padding(.horizontal)
+                            .tutorialBeacon(isCurrentStep: viewModel.currentTutorialStep?.targetViewID == "pr_section", showArrow: viewModel.currentTutorialStep?.showArrow ?? true, stepId: viewModel.currentTutorialStep?.id ?? "")
                         }
                     }
                 }

@@ -88,6 +88,7 @@ struct ExerciseListView: View {
                         }
                     }
                     .searchable(text: $viewModel.searchText, prompt: "Search exercises...")
+                    .tutorialBeacon(isCurrentStep: trainrViewModel.currentTutorialStep?.targetViewID == "exercise_search", showArrow: trainrViewModel.currentTutorialStep?.showArrow ?? true, stepId: trainrViewModel.currentTutorialStep?.id ?? "")
                 }
             }
             .navigationTitle("Exercises")
@@ -95,6 +96,7 @@ struct ExerciseListView: View {
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button(action: { showingCreateCustom = true }) {
                         Label("Create Custom Exercise", systemImage: "plus.circle")
+                            .tutorialBeacon(isCurrentStep: trainrViewModel.currentTutorialStep?.targetViewID == "create_custom_exercise_button", showArrow: trainrViewModel.currentTutorialStep?.showArrow ?? true, stepId: trainrViewModel.currentTutorialStep?.id ?? "")
                     }
                 }
             }

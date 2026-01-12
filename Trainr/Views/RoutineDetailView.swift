@@ -56,6 +56,7 @@ struct RoutineDetailView: View {
                             .font(.system(size: 16, weight: .semibold, design: .monospaced))
                             .foregroundColor(.primary)
                     }
+                    .tutorialBeacon(isCurrentStep: viewModel.currentTutorialStep?.targetViewID == "workout_stopwatch", arrowDirection: viewModel.currentTutorialStep?.arrowDirection ?? .down, showArrow: viewModel.currentTutorialStep?.showArrow ?? true, stepId: viewModel.currentTutorialStep?.id ?? "")
                 }
             }
 
@@ -71,11 +72,11 @@ struct RoutineDetailView: View {
                             // Show countdown when timer is running
                             HStack(spacing: 4) {
                                 Image(systemName: "timer")
-                                    .font(.system(size: 16, weight: .medium))
-                                    .foregroundColor(.orange)
+                                .font(.system(size: 16, weight: .medium))
+                                .foregroundColor(.orange)
                                 Text(viewModel.formatTime(countdownTime))
-                                    .font(.system(size: 14, weight: .semibold, design: .monospaced))
-                                    .foregroundColor(.orange)
+                                .font(.system(size: 14, weight: .semibold, design: .monospaced))
+                                .foregroundColor(.orange)
                             }
                             .padding(.horizontal, 12)
                             .padding(.vertical, 6)
@@ -84,8 +85,8 @@ struct RoutineDetailView: View {
                         } else {
                             // Show timer icon when not running
                             Image(systemName: "timer")
-                                .font(.system(size: 20, weight: .medium))
-                                .foregroundColor(.blue)
+                            .font(.system(size: 20, weight: .medium))
+                            .foregroundColor(.blue)
                         }
                     }
                 }
@@ -94,6 +95,11 @@ struct RoutineDetailView: View {
         .onAppear {
             if viewModel.isWorkoutInProgress && viewModel.activeDay?.id == dayID {
                 viewModel.isViewingActiveWorkout = true
+            }
+            
+            // Advance tutorial when user enters the workout detail view (finding the day)
+            if viewModel.currentTutorialStep?.id == "workout_intro" {
+                viewModel.advanceTutorialStep()
             }
         }
         .onDisappear {
@@ -105,6 +111,22 @@ struct RoutineDetailView: View {
     private func mainContent(routine: Routine, day: WorkoutDay) -> some View {
         ZStack {
             Color(UIColor.systemGroupedBackground).ignoresSafeArea()
+                .overlay(alignment: .topTrailing) {
+                    // Floating beacon for Rest Timer (to avoid navbar clipping)
+                    if viewModel.currentTutorialStep?.targetViewID == "rest_timer_button" {
+                        Color.clear
+                            .frame(width: 44, height: 44)
+                            .tutorialBeacon(
+                                isCurrentStep: true,
+                                arrowDirection: viewModel.currentTutorialStep?.arrowDirection ?? .up,
+                                showArrow: viewModel.currentTutorialStep?.showArrow ?? true,
+                                stepId: viewModel.currentTutorialStep?.id ?? "",
+                                yOffset: 138 // Custom offset to align with Automatic Timer (approx toolbar height + offset)
+                            )
+                            .padding(.trailing, 16)
+                            .allowsHitTesting(false)
+                    }
+                }
             
             ScrollView {
                 VStack(spacing: 24) {
@@ -276,6 +298,10 @@ struct RoutineDetailView: View {
     private func startWorkoutButton(routine: Routine, day: WorkoutDay) -> some View {
         Button(action: {
             viewModel.startWorkout(routine: routine, day: day)
+            // Advance tutorial when user starts workout
+            if viewModel.currentTutorialStep?.id == "workout_find_button" {
+                viewModel.advanceTutorialStep()
+            }
         }) {
             HStack {
                 Image(systemName: "play.circle.fill")
@@ -289,6 +315,7 @@ struct RoutineDetailView: View {
             .cornerRadius(20)
             .shadow(color: .blue.opacity(0.2), radius: 10, x: 0, y: 5)
         }
+        .tutorialBeacon(isCurrentStep: viewModel.currentTutorialStep?.targetViewID == "start_workout_button", showArrow: viewModel.currentTutorialStep?.showArrow ?? true, stepId: viewModel.currentTutorialStep?.id ?? "")
     }
     
     @ViewBuilder
@@ -322,6 +349,7 @@ struct RoutineDetailView: View {
                 .cornerRadius(20)
                 .shadow(color: .green.opacity(0.2), radius: 10, x: 0, y: 5)
         }
+        .tutorialBeacon(isCurrentStep: viewModel.currentTutorialStep?.targetViewID == "finish_workout_button", showArrow: viewModel.currentTutorialStep?.showArrow ?? true, stepId: viewModel.currentTutorialStep?.id ?? "")
     }
     
     @ViewBuilder
@@ -330,16 +358,21 @@ struct RoutineDetailView: View {
             Color.black.opacity(0.35)
                 .ignoresSafeArea()
                 .onTapGesture { withAnimation { showingTimerPopup = false } }
+            ZStack {
+                Color.black.opacity(0.35)
+                    .ignoresSafeArea()
+                    .onTapGesture { withAnimation { showingTimerPopup = false } }
 
-            VStack {
-                TimerPopupView(countdownTime: $countdownTime, isTimerRunning: $isTimerRunning, startTimer: startCountdown)
-                    .frame(width: 320)
-                    .padding()
-                    .background(Color(UIColor.systemBackground))
-                    .cornerRadius(16)
-                    .shadow(radius: 20)
+                VStack {
+                    TimerPopupView(countdownTime: $countdownTime, isTimerRunning: $isTimerRunning, startTimer: startCountdown)
+                        .frame(width: 320)
+                        .padding()
+                        .background(Color(UIColor.systemBackground))
+                        .cornerRadius(16)
+                        .shadow(radius: 20)
+                }
+                .transition(.scale)
             }
-            .transition(.scale)
         }
     }
     
@@ -551,6 +584,7 @@ struct ExerciseCard: View {
         }
         .buttonStyle(PlainButtonStyle())
         .transition(.move(edge: .leading).combined(with: .opacity))
+        .tutorialBeacon(isCurrentStep: viewModel.currentTutorialStep?.targetViewID == "exercise_checkbox", showArrow: viewModel.currentTutorialStep?.showArrow ?? true, stepId: viewModel.currentTutorialStep?.id ?? "")
     }
     
     @ViewBuilder
@@ -651,26 +685,29 @@ struct ExerciseCard: View {
     
     @ViewBuilder
     private func setsList() -> some View {
-        ForEach(exercise.sets.indices, id: \.self) { i in
-            InlineSetRow(
-                set: $exercise.sets[i],
-                index: i + 1,
-                weightUnit: exercise.isTimeBased ? "s" : viewModel.weightUnit,
-                isTimeBased: exercise.isTimeBased,
-                showBlankIfZero: !routine.isCustom,
-                onUpdate: onUpdate,
-                calculate1RM: viewModel.calculate1RM,
-                onDelete: routine.isCustom ? {
-                    withAnimation {
-                        exercise.sets.remove(at: i)
-                        onUpdate()
-                    }
-                } : nil
-            )
-            if i < exercise.sets.count - 1 {
-                Divider().opacity(0.5)
+        VStack(spacing: 0) {
+            ForEach(exercise.sets.indices, id: \.self) { i in
+                InlineSetRow(
+                    set: $exercise.sets[i],
+                    index: i + 1,
+                    weightUnit: exercise.isTimeBased ? "s" : viewModel.weightUnit,
+                    isTimeBased: exercise.isTimeBased,
+                    showBlankIfZero: !routine.isCustom,
+                    onUpdate: onUpdate,
+                    calculate1RM: viewModel.calculate1RM,
+                    onDelete: routine.isCustom ? {
+                        withAnimation {
+                            exercise.sets.remove(at: i)
+                            onUpdate()
+                        }
+                    } : nil
+                )
+                if i < exercise.sets.count - 1 {
+                    Divider().opacity(0.5)
+                }
             }
         }
+        .tutorialBeacon(isCurrentStep: viewModel.currentTutorialStep?.targetViewID == "exercise_sets", showArrow: viewModel.currentTutorialStep?.showArrow ?? true, stepId: viewModel.currentTutorialStep?.id ?? "")
     }
     
     @ViewBuilder
