@@ -95,6 +95,51 @@ struct ExerciseData {
             ], imagePaths: ["Hanging_Leg_Raise/0.jpg", "Hanging_Leg_Raise/1.jpg"])
         ]
         
+        // Dumbbell Upper Push Day
+        let dumbbellPushExercises = [
+            Exercise(name: "Dumbbell Bench Press", category: "strength", target: "Chest", sets: standardSets, imagePaths: ["Dumbbell_Bench_Press/0.jpg", "Dumbbell_Bench_Press/1.jpg"]),
+            Exercise(name: "Incline Dumbbell Press", category: "strength", target: "Upper Chest", sets: standardSets, imagePaths: ["Incline_Dumbbell_Press/0.jpg", "Incline_Dumbbell_Press/1.jpg"]),
+            Exercise(name: "Side Lateral Raise", category: "strength", target: "Side Delts", sets: standardSets, imagePaths: ["Side_Lateral_Raise/0.jpg", "Side_Lateral_Raise/1.jpg"]),
+            Exercise(name: "Dumbbell Tricep Extension - Pronated Grip", category: "strength", target: "Triceps", sets: [
+                WorkoutSet(reps: 10, weight: nil, type: .working, notes: workingNote),
+                WorkoutSet(reps: 10, weight: nil, type: .working, notes: workingNote),
+                WorkoutSet(reps: 10, weight: nil, type: .failure, notes: failureNote)
+            ], imagePaths: ["Dumbbell_Tricep_Extension_-Pronated_Grip/0.jpg", "Dumbbell_Tricep_Extension_-Pronated_Grip/1.jpg"])
+        ]
+
+        // Dumbbell Upper Pull Day
+        let dumbbellPullExercises = [
+            Exercise(name: "Bent Over Two-Dumbbell Row", category: "strength", target: "Mid Back", sets: standardSets, imagePaths: ["Bent_Over_Two-Dumbbell_Row/0.jpg", "Bent_Over_Two-Dumbbell_Row/1.jpg"]),
+            Exercise(name: "One-Arm Dumbbell Row", category: "strength", target: "Lats", sets: standardSets, imagePaths: ["One-Arm_Dumbbell_Row/0.jpg", "One-Arm_Dumbbell_Row/1.jpg"]),
+            Exercise(name: "Bent-Arm Dumbbell Pullover", category: "strength", target: "Lats", sets: standardSets, imagePaths: ["Bent-Arm_Dumbbell_Pullover/0.jpg", "Bent-Arm_Dumbbell_Pullover/1.jpg"]),
+            Exercise(name: "Dumbbell Bicep Curl", category: "strength", target: "Biceps", sets: [
+                WorkoutSet(reps: 10, weight: nil, type: .working, notes: workingNote),
+                WorkoutSet(reps: 10, weight: nil, type: .working, notes: workingNote),
+                WorkoutSet(reps: 10, weight: nil, type: .failure, notes: failureNote)
+            ], imagePaths: ["Dumbbell_Bicep_Curl/0.jpg", "Dumbbell_Bicep_Curl/1.jpg"]),
+            Exercise(name: "Alternate Hammer Curl", category: "strength", target: "Biceps", sets: [
+                WorkoutSet(reps: 10, weight: nil, type: .working, notes: workingNote),
+                WorkoutSet(reps: 10, weight: nil, type: .failure, notes: failureNote)
+            ], imagePaths: ["Alternate_Hammer_Curl/0.jpg", "Alternate_Hammer_Curl/1.jpg"])
+        ]
+
+        // Dumbbell Legs & Core Day
+        let dumbbellLegsExercises = [
+            Exercise(name: "Dumbbell Squat", category: "strength", target: "Quads", sets: [
+                WorkoutSet(reps: 10, weight: nil, type: .warmUp, notes: warmUpNote),
+                WorkoutSet(reps: 10, weight: nil, type: .working, notes: workingNote),
+                WorkoutSet(reps: 10, weight: nil, type: .working, notes: workingNote),
+                WorkoutSet(reps: 10, weight: nil, type: .failure, notes: failureNote)
+            ], imagePaths: ["Dumbbell_Squat/0.jpg", "Dumbbell_Squat/1.jpg"]),
+            Exercise(name: "Dumbbell Lunge", category: "strength", target: "Quads", sets: standardSets, imagePaths: ["Dumbbell_Lunges/0.jpg", "Dumbbell_Lunges/1.jpg"]),
+            Exercise(name: "Stiff-Legged Dumbbell Deadlift", category: "strength", target: "Hamstrings", sets: standardSets, imagePaths: ["Stiff-Legged_Dumbbell_Deadlift/0.jpg", "Stiff-Legged_Dumbbell_Deadlift/1.jpg"]),
+            Exercise(name: "Dumbbell Calf Raise", category: "strength", target: "Calves", sets: [
+                WorkoutSet(reps: 15, weight: nil, type: .working, notes: workingNote),
+                WorkoutSet(reps: 15, weight: nil, type: .working, notes: workingNote),
+                WorkoutSet(reps: 15, weight: nil, type: .failure, notes: failureNote)
+            ], imagePaths: ["Calf_Raise_On_A_Dumbbell/0.jpg", "Calf_Raise_On_A_Dumbbell/1.jpg"])
+        ]
+
         return [
             Routine(
                 name: "Full Body",
@@ -102,7 +147,8 @@ struct ExerciseData {
                 days: [
                     WorkoutDay(name: "Full Body", exercises: fullBodyExercises)
                 ],
-                isCustom: false
+                isCustom: false,
+                category: .fullGym
             ),
             Routine(
                 name: "Push Pull Legs",
@@ -112,7 +158,19 @@ struct ExerciseData {
                     WorkoutDay(name: "Pull Day", exercises: pullExercises),
                     WorkoutDay(name: "Legs Day", exercises: legsExercises)
                 ],
-                isCustom: false
+                isCustom: false,
+                category: .fullGym
+            ),
+            Routine(
+                name: "Dumbbell Push Pull Legs",
+                description: "A 3-day dumbbell-only split for home or minimal gym setups.",
+                days: [
+                    WorkoutDay(name: "Upper Push", exercises: dumbbellPushExercises),
+                    WorkoutDay(name: "Upper Pull", exercises: dumbbellPullExercises),
+                    WorkoutDay(name: "Legs & Core", exercises: dumbbellLegsExercises)
+                ],
+                isCustom: false,
+                category: .dumbbellsOnly
             )
         ]
         

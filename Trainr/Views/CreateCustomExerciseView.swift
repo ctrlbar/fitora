@@ -6,7 +6,6 @@ struct CreateCustomExerciseView: View {
     @Binding var isPresented: Bool
 
     @State private var name: String = ""
-    @State private var category: String = "General"
     @State private var primaryMuscle: String = ""
     @State private var notes: String = ""
     @FocusState private var focused: Bool
@@ -14,11 +13,10 @@ struct CreateCustomExerciseView: View {
     var body: some View {
         NavigationView {
             Form {
-                Section(header: Text("Exercise")) {
+                Section(header: Text("Exercise Details")) {
                     TextField("Name", text: $name)
                         .focused($focused)
-                    TextField("Category", text: $category)
-                    TextField("Primary muscle (optional)", text: $primaryMuscle)
+                    TextField("Primary Muscle", text: $primaryMuscle)
                 }
 
                 Section(header: Text("Notes")) {
@@ -29,7 +27,7 @@ struct CreateCustomExerciseView: View {
                 Section {
                     Button("Create") {
                         let ex = Exercise(name: name.isEmpty ? "Custom Exercise" : name,
-                                          category: category,
+                                          category: "Custom",
                                           target: primaryMuscle.isEmpty ? nil : primaryMuscle,
                                           notes: notes,
                                           sets: [])

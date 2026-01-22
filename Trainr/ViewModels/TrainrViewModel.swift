@@ -628,13 +628,48 @@ class TrainrViewModel: ObservableObject {
                     self.saveRoutines()
                     self.clearSampleNotes()
                 } else {
-                    // Check if existing sample routines need migration (weight: 0 -> weight: nil)
+                    // Check if existing sample routines need migration
                     var needsMigration = false
-                    for routine in self.routines where !routine.isCustom {
-                        for day in routine.days {
-                            for exercise in day.exercises {
-                                for set in exercise.sets {
-                                    if let weight = set.weight, weight == 0 {
+
+                    // v70: Fix dumbbell exercises image paths
+                    let lastSampleVersion = UserDefaults.standard.integer(forKey: "sampleProgramsVersion")
+                    let currentSampleVersion = 70 // Increment this when sample programs change
+                    if lastSampleVersion < currentSampleVersion {
+                        needsMigration = true
+                        UserDefaults.standard.set(currentSampleVersion, forKey: "sampleProgramsVersion")
+                    }
+
+                    // Check if number of sample programs has changed (new programs added)
+                    if !needsMigration {
+                        let currentSampleCount = self.routines.filter { !$0.isCustom }.count
+                        let expectedSampleCount = ExerciseData.sampleRoutines.count
+                        if currentSampleCount != expectedSampleCount {
+                            needsMigration = true
+                        }
+                    }
+
+                    // Check for missing categories (v64 migration)
+                    if !needsMigration {
+                        for routine in self.routines where !routine.isCustom {
+                            if routine.category == nil {
+                                needsMigration = true
+                                break
+                            }
+                        }
+                    }
+
+                    // Check for old exercise names (v65 migration - dumbbell exercises renamed)
+                    if !needsMigration {
+                        for routine in self.routines where !routine.isCustom {
+                            for day in routine.days {
+                                for exercise in day.exercises {
+                                    // Check for old exercise names or incorrect image paths
+                                    if exercise.name == "Dumbbell Shoulder Press" ||
+                                       exercise.name == "Dumbbell Pullover" ||
+                                       exercise.name == "Bent Over Dumbbell Row" ||
+                                       exercise.name == "Dumbbell Tricep Extension" ||
+                                       (exercise.name == "Dumbbell Tricep Extension - Pronated Grip" &&
+                                        exercise.imagePaths.contains("Dumbbell_Tricep_Extension-Pronated_Grip/0.jpg")) {
                                         needsMigration = true
                                         break
                                     }
@@ -643,10 +678,28 @@ class TrainrViewModel: ObservableObject {
                             }
                             if needsMigration { break }
                         }
-                        if needsMigration { break }
                     }
 
-                    // Auto-refresh sample programs if they have old format
+                    // Check for old weight format (weight: 0 -> weight: nil)
+                    if !needsMigration {
+                        for routine in self.routines where !routine.isCustom {
+                            for day in routine.days {
+                                for exercise in day.exercises {
+                                    for set in exercise.sets {
+                                        if let weight = set.weight, weight == 0 {
+                                            needsMigration = true
+                                            break
+                                        }
+                                    }
+                                    if needsMigration { break }
+                                }
+                                if needsMigration { break }
+                            }
+                            if needsMigration { break }
+                        }
+                    }
+
+                    // Auto-refresh sample programs if they need migration
                     if needsMigration {
                         let customRoutines = self.routines.filter { $0.isCustom }
                         self.routines = ExerciseData.sampleRoutines + customRoutines

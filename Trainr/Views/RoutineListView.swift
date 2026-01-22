@@ -42,10 +42,36 @@ struct RoutineListView: View {
                     .frame(maxWidth: .infinity)
                     .padding(.top, 100)
                 } else {
-                    ForEach(filteredRoutines.indices, id: \.self) { idx in
-                        routineFullView(for: filteredRoutines[idx], idx: idx)
-                    }
-                    if filter == .custom {
+                    if filter == .sample {
+                        // Show categorized sample programs
+                        ForEach(ProgramCategory.allCases) { category in
+                            let routinesInCategory = filteredRoutines.filter { $0.category == category }
+                            if !routinesInCategory.isEmpty {
+                                categorySection(category: category, routines: routinesInCategory)
+                            }
+                        }
+
+                        // Show uncategorized programs (fallback for migration)
+                        let uncategorizedRoutines = filteredRoutines.filter { $0.category == nil }
+                        if !uncategorizedRoutines.isEmpty {
+                            VStack(alignment: .leading, spacing: 16) {
+                                Text("Other Programs")
+                                    .font(.system(.title3, design: .rounded).bold())
+                                    .foregroundColor(.primary)
+                                    .padding(.horizontal, 4)
+
+                                ForEach(uncategorizedRoutines) { routine in
+                                    if let idx = filteredRoutines.firstIndex(where: { $0.id == routine.id }) {
+                                        routineFullView(for: routine, idx: idx)
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        // Show custom programs without categories
+                        ForEach(filteredRoutines.indices, id: \.self) { idx in
+                            routineFullView(for: filteredRoutines[idx], idx: idx)
+                        }
                         let endDropBinding = Binding<Bool>(
                             get: { hoverRoutineIndex == filteredRoutines.count },
                             set: { hovering in
@@ -71,7 +97,7 @@ struct RoutineListView: View {
             }
             .padding()
         }
-        .navigationTitle(filter == .sample ? "Sample Routines" : "My Routines")
+        .navigationTitle(filter == .sample ? "Sample Programs" : "My Programs")
         .background(Color(UIColor.systemBackground).ignoresSafeArea())
         .alert(isPresented: $showingCopyAlert) {
             Alert(title: Text("Success"), message: Text("Program added to My Routines"), dismissButton: .default(Text("OK")))
@@ -108,6 +134,29 @@ struct RoutineListView: View {
             return viewModel.routines.filter { !$0.isCustom }
         case .custom:
             return viewModel.routines.filter { $0.isCustom }
+        }
+    }
+
+    @ViewBuilder
+    private func categorySection(category: ProgramCategory, routines: [Routine]) -> some View {
+        VStack(alignment: .leading, spacing: 16) {
+            // Category Header
+            HStack(spacing: 12) {
+                Image(systemName: category.icon)
+                    .font(.title2)
+                    .foregroundColor(.blue)
+                Text(category.displayName)
+                    .font(.system(.title3, design: .rounded).bold())
+                    .foregroundColor(.primary)
+            }
+            .padding(.horizontal, 4)
+
+            // Routines in this category
+            ForEach(routines) { routine in
+                if let idx = filteredRoutines.firstIndex(where: { $0.id == routine.id }) {
+                    routineFullView(for: routine, idx: idx)
+                }
+            }
         }
     }
 

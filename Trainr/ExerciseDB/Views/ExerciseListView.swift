@@ -177,7 +177,7 @@ struct CustomExerciseRow: View {
     let exercise: Exercise
 
     var body: some View {
-        NavigationLink(destination: CustomExerciseDetailView(exercise: exercise)) {
+        NavigationLink(destination: CustomExerciseDetailView(trainrViewModel: trainrViewModel, exercise: exercise)) {
             HStack(spacing: 16) {
                 Color.gray.opacity(0.15)
                     .frame(width: 60, height: 60)

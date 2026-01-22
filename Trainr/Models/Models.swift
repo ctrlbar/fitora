@@ -4,8 +4,34 @@ enum SetType: String, CaseIterable, Codable, Identifiable {
     case warmUp = "Warm Up"
     case working = "Working Set"
     case failure = "Failure Set"
-    
+
     var id: String { self.rawValue }
+}
+
+enum ProgramCategory: String, CaseIterable, Codable, Identifiable {
+    case fullGym = "Full Gym"
+    case dumbbellsOnly = "Dumbbells Only"
+    case atHomeBodyweight = "At Home - Bodyweight Only"
+    case atHomePullUpBar = "At Home - Pull Up Bar + Bodyweight"
+
+    var id: String { self.rawValue }
+
+    var displayName: String {
+        return self.rawValue
+    }
+
+    var icon: String {
+        switch self {
+        case .fullGym:
+            return "figure.strengthtraining.traditional"
+        case .dumbbellsOnly:
+            return "dumbbell.fill"
+        case .atHomeBodyweight:
+            return "figure.walk"
+        case .atHomePullUpBar:
+            return "figure.climbing"
+        }
+    }
 }
 
 struct WorkoutSet: Identifiable, Codable, Hashable {
@@ -58,6 +84,7 @@ struct Routine: Identifiable, Codable, Hashable {
     var description: String = ""
     var days: [WorkoutDay] = [] // Changed from exercises to days
     var isCustom: Bool = true
+    var category: ProgramCategory? // Category for sample programs only
 }
 
 struct CompletedWorkout: Identifiable, Codable, Hashable {

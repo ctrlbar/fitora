@@ -27,8 +27,12 @@ struct TutorialOverlayView: View {
                         onBack: onBack,
                         isFirstStep: isFirstStep
                     )
+                    .position(
+                        x: geometry.size.width / 2 + tooltipOffset.width,
+                        y: geometry.size.height - 150 + tooltipOffset.height
+                    )
                     .gesture(
-                        DragGesture()
+                        DragGesture(minimumDistance: 0)
                             .onChanged { value in
                                 tooltipOffset = CGSize(
                                     width: lastTooltipOffset.width + value.translation.width,
@@ -39,18 +43,15 @@ struct TutorialOverlayView: View {
                                 lastTooltipOffset = tooltipOffset
                             }
                     )
-                    .position(
-                        x: geometry.size.width / 2 + tooltipOffset.width,
-                        y: geometry.size.height - 150 + tooltipOffset.height
-                    )
+                    .id(currentStep.id) // Force recreation on step change
                 )
         }
         .onChange(of: currentStep.id) { _ in
-            // Reset tooltip position when step changes
-            tooltipOffset = .zero
-            lastTooltipOffset = .zero
+            // Reset tooltip position when step changes with animation
+            withAnimation(.easeInOut(duration: 0.3)) {
+                tooltipOffset = .zero
+                lastTooltipOffset = .zero
+            }
         }
-        .transition(.opacity)
-        .animation(.easeInOut(duration: 0.3), value: currentStep.id)
     }
 }

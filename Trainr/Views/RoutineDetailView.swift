@@ -96,7 +96,15 @@ struct RoutineDetailView: View {
             if viewModel.isWorkoutInProgress && viewModel.activeDay?.id == dayID {
                 viewModel.isViewingActiveWorkout = true
             }
-            
+
+            // Collapse all exercises when view appears
+            if let routineIndex = viewModel.routines.firstIndex(where: { $0.id == routineID }),
+               let dayIndex = viewModel.routines[routineIndex].days.firstIndex(where: { $0.id == dayID }) {
+                for exerciseIndex in viewModel.routines[routineIndex].days[dayIndex].exercises.indices {
+                    viewModel.routines[routineIndex].days[dayIndex].exercises[exerciseIndex].isExpanded = false
+                }
+            }
+
             // Advance tutorial when user enters the workout detail view (finding the day)
             if viewModel.currentTutorialStep?.id == "workout_intro" {
                 viewModel.advanceTutorialStep()
@@ -118,10 +126,10 @@ struct RoutineDetailView: View {
                             .frame(width: 44, height: 44)
                             .tutorialBeacon(
                                 isCurrentStep: true,
-                                arrowDirection: viewModel.currentTutorialStep?.arrowDirection ?? .up,
+                                arrowDirection: .up, // Arrow points UP toward the rest timer button
                                 showArrow: viewModel.currentTutorialStep?.showArrow ?? true,
                                 stepId: viewModel.currentTutorialStep?.id ?? "",
-                                yOffset: 138 // Custom offset to align with Automatic Timer (approx toolbar height + offset)
+                                yOffset: -55 // Position arrow just below the rest timer button
                             )
                             .padding(.trailing, 16)
                             .allowsHitTesting(false)
