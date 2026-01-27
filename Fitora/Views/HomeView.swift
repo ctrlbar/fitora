@@ -3,7 +3,6 @@ import SwiftUI
 struct HomeView: View {
     @ObservedObject var viewModel: FitoraViewModel
     @State private var showingCreateRoutine = false
-    @State private var showingAIAlert = false
     
     var body: some View {
         NavigationView {
@@ -95,32 +94,6 @@ struct HomeView: View {
                         }
                     }
                     .padding(.horizontal)
-                    
-                    // AI Section
-                    Button(action: {
-                        showingAIAlert = true
-                    }) {
-                        HStack {
-                            Image(systemName: "sparkles")
-                            Text("Personalized Plan")
-                            Spacer()
-                            Text("PRO")
-                                .font(.caption)
-                                .fontWeight(.bold)
-                                .padding(5)
-                                .background(Color.yellow)
-                                .foregroundColor(.black)
-                                .cornerRadius(5)
-                        }
-                        .padding()
-                        .background(LinearGradient(gradient: Gradient(colors: [Color.purple, Color.blue]), startPoint: .leading, endPoint: .trailing))
-                        .foregroundColor(.white)
-                        .cornerRadius(20)
-                    }
-                    .padding(.horizontal)
-                    .alert(isPresented: $showingAIAlert) {
-                        Alert(title: Text("Coming Soon"), message: Text("AI Personalized Plans are coming in a future update!"), dismissButton: .default(Text("OK")))
-                    }
                 }
                 .padding(.vertical)
             }
