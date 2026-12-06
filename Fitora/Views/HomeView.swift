@@ -41,6 +41,13 @@ struct HomeView: View {
                                 .fontWeight(.bold)
                                 .tutorialBeacon(isCurrentStep: viewModel.currentTutorialStep?.targetViewID == "active_program_text", showArrow: viewModel.currentTutorialStep?.showArrow ?? true, stepId: viewModel.currentTutorialStep?.id ?? "")
                             Spacer()
+                            if let active = viewModel.activeRoutine, active.isCustom {
+                                NavigationLink(destination: RoutineListView(viewModel: viewModel, filter: .custom)) {
+                                    Text("Manage")
+                                        .font(.subheadline)
+                                        .foregroundColor(.blue)
+                                }
+                            }
                         }
 
                         if let active = viewModel.activeRoutine {

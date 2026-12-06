@@ -10,6 +10,7 @@ struct RoutineListView: View {
     @State private var expandedRoutines: Set<UUID> = []
     @State private var draggingRoutineID: UUID?
     @State private var hoverRoutineIndex: Int?
+    @State private var addingDayToRoutine: Routine?
     
     enum FilterType {
         case sample
@@ -126,6 +127,9 @@ struct RoutineListView: View {
                 viewModel.renameDay(item.day, in: item.routine, to: newName)
             }
         }
+        .sheet(item: $addingDayToRoutine) { routine in
+            AddDaySheet(viewModel: viewModel, routine: routine)
+        }
     }
     
     var filteredRoutines: [Routine] {
@@ -214,13 +218,13 @@ struct RoutineListView: View {
 
     @ViewBuilder
     private func routineDaysContent(for routine: Routine) -> some View {
-        if routine.days.isEmpty {
-            Text("No days added yet.")
-                .font(.caption)
-                .foregroundColor(.gray)
-                .padding(.vertical, 8)
-        } else {
-            VStack(spacing: 8) {
+        VStack(spacing: 8) {
+            if routine.days.isEmpty {
+                Text("No days added yet.")
+                    .font(.caption)
+                    .foregroundColor(.gray)
+                    .padding(.vertical, 8)
+            } else {
                 ForEach(routine.days) { day in
                     NavigationLink(destination: RoutineDetailView(viewModel: viewModel, routineID: routine.id, dayID: day.id)) {
                         ZStack {
@@ -276,8 +280,21 @@ struct RoutineListView: View {
                     .buttonStyle(PlainButtonStyle())
                 }
             }
-            .padding(.top, 12)
+
+            // Add Day button for custom routines
+            if filter == .custom {
+                Button(action: { addingDayToRoutine = routine }) {
+                    HStack {
+                        Image(systemName: "plus.circle.fill")
+                        Text("Add Day")
+                    }
+                    .font(.subheadline)
+                    .foregroundColor(.blue)
+                }
+                .padding(.top, 8)
+            }
         }
+        .padding(.top, 12)
     }
 
     @ViewBuilder
@@ -373,7 +390,7 @@ struct RenameSheet: View {
     @Binding var name: String
     let onSave: () -> Void
     @Environment(\.presentationMode) var presentationMode
-    
+
     var body: some View {
         NavigationView {
             Form {
@@ -393,6 +410,34 @@ struct RenameSheet: View {
                         presentationMode.wrappedValue.dismiss()
                     }
                     .disabled(name.isEmpty)
+                }
+            }
+        }
+    }
+}
+
+struct AddDaySheet: View {
+    @ObservedObject var viewModel: FitoraViewModel
+    let routine: Routine
+    @State private var dayName = ""
+    @Environment(\.dismiss) var dismiss
+
+    var body: some View {
+        NavigationView {
+            Form {
+                TextField("Day Name", text: $dayName)
+            }
+            .navigationTitle("Add Day")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Add") {
+                        viewModel.addDay(to: routine, name: dayName)
+                        dismiss()
+                    }
+                    .disabled(dayName.isEmpty)
                 }
             }
         }

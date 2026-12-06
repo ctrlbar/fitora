@@ -13,6 +13,7 @@ struct ContentView: View {
     @State private var showSkipConfirmation = false
     @State private var selectedTab = 0
     @State private var splashMinimumTimePassed = false
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         if isActive {
@@ -36,6 +37,7 @@ struct ContentView: View {
                     showTutorialPrompt = true
                 }
             }
+            .preferredColorScheme(.dark)
     }
 
     @ViewBuilder
@@ -44,6 +46,18 @@ struct ContentView: View {
             mainTabView
             workoutOverlayView
             tutorialOverlayView
+        }
+        .overlay(alignment: .top) {
+            if viewModel.showRestTimerBanner {
+                restTimerBanner
+                    .transition(.move(edge: .top).combined(with: .opacity))
+                    .zIndex(1000)
+            }
+        }
+        .onChange(of: scenePhase) { newPhase in
+            if newPhase == .active && viewModel.isRestTimerRunning {
+                viewModel.restoreRestTimerFromBackground()
+            }
         }
         .onChange(of: viewModel.currentTutorialStep?.id) { _ in
             handleTutorialStepChange()
@@ -76,6 +90,24 @@ struct ContentView: View {
         } message: {
             Text("You can find the tutorial anytime in the Settings tab.")
         }
+    }
+
+    private var restTimerBanner: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "timer")
+                .font(.system(size: 20, weight: .semibold))
+                .foregroundColor(.white)
+
+            Text("Rest Complete!")
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundColor(.white)
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 14)
+        .background(Color.green)
+        .cornerRadius(12)
+        .shadow(color: .black.opacity(0.2), radius: 8, x: 0, y: 4)
+        .padding(.top, 60)
     }
 
     @ViewBuilder
@@ -216,61 +248,229 @@ struct ContentView: View {
 struct OnboardingView: View {
     @ObservedObject var viewModel: FitoraViewModel
     @Binding var isPresented: Bool
-    
+    @State private var currentStep = 0
+    @State private var weightInput = ""
+    @State private var heightInput = ""
+    @State private var feetInput = ""
+    @State private var inchesInput = ""
+    @State private var ageInput = ""
+    @FocusState private var focusedField: OnboardingField?
+
+    enum OnboardingField {
+        case weight, height, feet, inches, age
+    }
+
     var body: some View {
+        ZStack {
+            Color(UIColor.systemBackground)
+                .ignoresSafeArea()
+
+            VStack(spacing: 30) {
+                if currentStep == 0 {
+                    unitSystemStep
+                } else {
+                    statsStep
+                }
+            }
+            .padding()
+        }
+        .animation(.easeInOut, value: currentStep)
+    }
+
+    private var unitSystemStep: some View {
         VStack(spacing: 40) {
-            Text("Welcome to Fitora")
-                .font(.largeTitle)
-                .fontWeight(.bold)
-            
-            Text("Choose your preferred unit system")
-                .font(.headline)
-            
-            HStack(spacing: 20) {
+            Spacer()
+
+            VStack(spacing: 12) {
+                Text("Welcome to Fitora")
+                    .font(.largeTitle)
+                    .fontWeight(.bold)
+
+                Text("Choose your preferred unit system")
+                    .font(.subheadline)
+                    .foregroundColor(.secondary)
+            }
+
+            HStack(spacing: 16) {
                 Button(action: {
                     viewModel.setUnitSystem(.metric)
-                    viewModel.completeOnboarding()
-                    isPresented = false
+                    withAnimation { currentStep = 1 }
                 }) {
-                    VStack {
+                    VStack(spacing: 8) {
                         Text("Metric")
-                            .font(.title2)
-                            .fontWeight(.bold)
+                            .font(.title3)
+                            .fontWeight(.semibold)
                         Text("kg / cm")
                             .font(.caption)
+                            .foregroundColor(.secondary)
                     }
-                    .frame(width: 120, height: 120)
-                    .background(Color.blue.opacity(0.2))
-                    .cornerRadius(20)
+                    .foregroundColor(.primary)
+                    .frame(width: 140, height: 100)
+                    .background(Color(UIColor.secondarySystemBackground))
+                    .cornerRadius(16)
                     .overlay(
-                        RoundedRectangle(cornerRadius: 20)
-                            .stroke(Color.blue, lineWidth: 2)
+                        RoundedRectangle(cornerRadius: 16)
+                            .stroke(Color.blue.opacity(0.5), lineWidth: 1)
                     )
                 }
-                
+
                 Button(action: {
                     viewModel.setUnitSystem(.imperial)
-                    viewModel.completeOnboarding()
-                    isPresented = false
+                    withAnimation { currentStep = 1 }
                 }) {
-                    VStack {
+                    VStack(spacing: 8) {
                         Text("Imperial")
-                            .font(.title2)
-                            .fontWeight(.bold)
-                        Text("lbs / in")
+                            .font(.title3)
+                            .fontWeight(.semibold)
+                        Text("lbs / ft")
                             .font(.caption)
+                            .foregroundColor(.secondary)
                     }
-                    .frame(width: 120, height: 120)
-                    .background(Color.orange.opacity(0.2))
-                    .cornerRadius(20)
+                    .foregroundColor(.primary)
+                    .frame(width: 140, height: 100)
+                    .background(Color(UIColor.secondarySystemBackground))
+                    .cornerRadius(16)
                     .overlay(
-                        RoundedRectangle(cornerRadius: 20)
-                            .stroke(Color.orange, lineWidth: 2)
+                        RoundedRectangle(cornerRadius: 16)
+                            .stroke(Color.blue.opacity(0.5), lineWidth: 1)
                     )
                 }
             }
+
+            Spacer()
+            Spacer()
         }
-        .padding()
+    }
+
+    private var statsStep: some View {
+        VStack(spacing: 24) {
+            VStack(spacing: 8) {
+                Text("Your Stats")
+                    .font(.largeTitle)
+                    .fontWeight(.bold)
+
+                Text("This helps track your fitness progress")
+                    .font(.subheadline)
+                    .foregroundColor(.secondary)
+            }
+            .padding(.top, 20)
+
+            VStack(spacing: 16) {
+                // Weight
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Weight (\(viewModel.weightUnit))")
+                        .font(.subheadline)
+                        .foregroundColor(.secondary)
+                    TextField(viewModel.userProfile.unitSystem == .metric ? "e.g. 70" : "e.g. 154", text: $weightInput)
+                        .keyboardType(.decimalPad)
+                        .padding()
+                        .background(Color(UIColor.secondarySystemBackground))
+                        .cornerRadius(12)
+                        .focused($focusedField, equals: .weight)
+                }
+
+                // Height
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Height (\(viewModel.userProfile.unitSystem == .metric ? "cm" : "ft / in"))")
+                        .font(.subheadline)
+                        .foregroundColor(.secondary)
+
+                    if viewModel.userProfile.unitSystem == .metric {
+                        TextField("e.g. 175", text: $heightInput)
+                            .keyboardType(.decimalPad)
+                            .padding()
+                            .background(Color(UIColor.secondarySystemBackground))
+                            .cornerRadius(12)
+                            .focused($focusedField, equals: .height)
+                    } else {
+                        HStack(spacing: 12) {
+                            TextField("Feet", text: $feetInput)
+                                .keyboardType(.numberPad)
+                                .padding()
+                                .background(Color(UIColor.secondarySystemBackground))
+                                .cornerRadius(12)
+                                .focused($focusedField, equals: .feet)
+
+                            TextField("Inches", text: $inchesInput)
+                                .keyboardType(.numberPad)
+                                .padding()
+                                .background(Color(UIColor.secondarySystemBackground))
+                                .cornerRadius(12)
+                                .focused($focusedField, equals: .inches)
+                        }
+                    }
+                }
+
+                // Age
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Age")
+                        .font(.subheadline)
+                        .foregroundColor(.secondary)
+                    TextField("e.g. 25", text: $ageInput)
+                        .keyboardType(.numberPad)
+                        .padding()
+                        .background(Color(UIColor.secondarySystemBackground))
+                        .cornerRadius(12)
+                        .focused($focusedField, equals: .age)
+                }
+            }
+
+            Spacer()
+
+            VStack(spacing: 12) {
+                Button(action: saveAndComplete) {
+                    Text("Get Started")
+                        .font(.headline)
+                        .foregroundColor(.white)
+                        .frame(maxWidth: .infinity)
+                        .padding()
+                        .background(canContinue ? Color.blue : Color.gray.opacity(0.5))
+                        .cornerRadius(14)
+                }
+                .disabled(!canContinue)
+
+                Button(action: skipStats) {
+                    Text("Skip for now")
+                        .font(.subheadline)
+                        .foregroundColor(.secondary)
+                }
+            }
+            .padding(.bottom, 20)
+        }
+    }
+
+    private var canContinue: Bool {
+        guard let _ = Double(weightInput),
+              let _ = Int(ageInput) else { return false }
+
+        if viewModel.userProfile.unitSystem == .metric {
+            return Double(heightInput) != nil
+        } else {
+            return Int(feetInput) != nil && Int(inchesInput) != nil
+        }
+    }
+
+    private func saveAndComplete() {
+        guard let weight = Double(weightInput),
+              let age = Int(ageInput) else { return }
+
+        let height: Double
+        if viewModel.userProfile.unitSystem == .metric {
+            height = Double(heightInput) ?? 170
+        } else {
+            let feet = Int(feetInput) ?? 5
+            let inches = Int(inchesInput) ?? 9
+            height = viewModel.cmFromFeetInches(feet: feet, inches: inches)
+        }
+
+        viewModel.updateUserStats(height: height, age: age, weight: weight, bodyFat: 0)
+        viewModel.completeOnboarding()
+        isPresented = false
+    }
+
+    private func skipStats() {
+        viewModel.completeOnboarding()
+        isPresented = false
     }
 }
 

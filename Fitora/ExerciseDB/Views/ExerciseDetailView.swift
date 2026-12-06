@@ -9,7 +9,8 @@ struct ExerciseDetailView: View {
     @State private var isGraphExpanded = false
     @State private var selectedRange: GraphRange = .thirtyDays
     @State private var isAddingHistory = false
-    
+    @State private var selectedTab = 0
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
@@ -43,30 +44,39 @@ struct ExerciseDetailView: View {
                                 .foregroundColor(.secondary)
                         }
                     }
-                    
-                    // Instructions
-                    VStack(alignment: .leading, spacing: 12) {
-                        Text("Instructions")
-                            .font(.headline)
-                        
-                        ForEach(Array(exercise.instructions.enumerated()), id: \.offset) { index, step in
-                            HStack(alignment: .top, spacing: 12) {
-                                Text("\(index + 1)")
-                                    .font(.caption.bold())
-                                    .foregroundColor(.white)
-                                    .frame(width: 24, height: 24)
-                                    .background(Circle().fill(Color.blue))
-                                
-                                Text(step)
-                                    .font(.body)
-                                    .foregroundColor(.primary)
+
+                    // Tab Picker
+                    Picker("", selection: $selectedTab) {
+                        Text("Instructions").tag(0)
+                        Text("Progression").tag(1)
+                    }
+                    .pickerStyle(.segmented)
+                    .padding(.top, 8)
+
+                    // Tab Content
+                    if selectedTab == 0 {
+                        // Instructions
+                        VStack(alignment: .leading, spacing: 12) {
+                            Text("Instructions")
+                                .font(.headline)
+
+                            ForEach(Array(exercise.instructions.enumerated()), id: \.offset) { index, step in
+                                HStack(alignment: .top, spacing: 12) {
+                                    Text("\(index + 1)")
+                                        .font(.caption.bold())
+                                        .foregroundColor(.white)
+                                        .frame(width: 24, height: 24)
+                                        .background(Circle().fill(Color.blue))
+
+                                    Text(step)
+                                        .font(.body)
+                                        .foregroundColor(.primary)
+                                }
                             }
                         }
+                    } else {
+                        progressionSection
                     }
-                    
-                    Divider().padding(.vertical, 8)
-                    
-                    progressionSection
                 }
                 .padding(.horizontal)
             }

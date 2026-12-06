@@ -265,6 +265,7 @@ struct CustomCalendarView: View {
                             date: date,
                             isSelected: calendar.isDate(date, inSameDayAs: selectedDate),
                             hasWorkout: hasWorkout(on: date),
+                            isToday: calendar.isDateInToday(date),
                             isCurrentMonth: calendar.isDate(date, equalTo: currentMonth, toGranularity: .month)
                         )
                         .onTapGesture {
@@ -329,19 +330,19 @@ struct DayCell: View {
     let date: Date
     let isSelected: Bool
     let hasWorkout: Bool
+    let isToday: Bool
     let isCurrentMonth: Bool
 
     var body: some View {
         ZStack {
             // Background circle for selected day
-            if isSelected {
+            if isSelected && isCurrentMonth {
                 Circle()
-                    .fill(Color.blue)
-                    .shadow(color: Color.blue.opacity(0.3), radius: 4, x: 0, y: 2)
+                    .fill(Color.gray.opacity(0.3))
             }
 
-            // Background for workout days
-            if hasWorkout && !isSelected {
+            // Background for workout days (not selected)
+            if hasWorkout && !isSelected && isCurrentMonth {
                 Circle()
                     .fill(Color.green.opacity(0.15))
                     .overlay(
@@ -350,18 +351,25 @@ struct DayCell: View {
                     )
             }
 
+            // Orange ring for today (when not selected)
+            if isToday && !isSelected && isCurrentMonth {
+                Circle()
+                    .strokeBorder(Color.orange, lineWidth: 2)
+            }
+
             // Day number
             Text("\(Calendar.current.component(.day, from: date))")
-                .font(.system(size: 14, weight: isSelected ? .semibold : (hasWorkout ? .medium : .regular)))
+                .font(.system(size: 14, weight: isSelected ? .semibold : (isToday || hasWorkout ? .medium : .regular)))
                 .foregroundColor(textColor)
         }
         .frame(height: 36)
-        .opacity(isCurrentMonth ? 1.0 : 0.25)
     }
 
     private var textColor: Color {
-        if isSelected {
-            return .white
+        if !isCurrentMonth {
+            return .gray.opacity(0.4)
+        } else if isToday {
+            return .orange
         } else if hasWorkout {
             return .green
         } else {

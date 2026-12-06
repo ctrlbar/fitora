@@ -12,9 +12,6 @@ struct RoutineDetailView: View {
     @State private var renamingExercise: Exercise?
     @State private var newName = ""
     @State private var showingTimerPopup = false
-    @State private var countdownTime: TimeInterval = 60
-    @State private var isTimerRunning = false
-    @State private var countdownTimer: Timer?
     @State private var draggingExerciseID: UUID?
     @State private var hoverTargetIndex: Int?
     @State private var scrollToTop: Bool = false
@@ -69,25 +66,21 @@ struct RoutineDetailView: View {
                             showingTimerPopup = true
                         }
                     }) {
-                        if isTimerRunning {
+                        if viewModel.isRestTimerRunning {
                             // Show countdown when timer is running
-                            HStack(spacing: 4) {
+                            HStack(spacing: 6) {
                                 Image(systemName: "timer")
-                                .font(.system(size: 16, weight: .medium))
-                                .foregroundColor(.orange)
-                                Text(viewModel.formatTime(countdownTime))
-                                .font(.system(size: 14, weight: .semibold, design: .monospaced))
-                                .foregroundColor(.orange)
+                                    .font(.system(size: 16, weight: .medium))
+                                    .foregroundColor(.orange)
+                                Text(viewModel.formatTime(viewModel.restTimerCountdown))
+                                    .font(.system(size: 16, weight: .semibold, design: .monospaced))
+                                    .foregroundColor(.orange)
                             }
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 6)
-                            .background(Color.orange.opacity(0.15))
-                            .cornerRadius(8)
                         } else {
                             // Show timer icon when not running
                             Image(systemName: "timer")
-                            .font(.system(size: 20, weight: .medium))
-                            .foregroundColor(.blue)
+                                .font(.system(size: 20, weight: .medium))
+                                .foregroundColor(.blue)
                         }
                     }
                 }
@@ -392,7 +385,7 @@ struct RoutineDetailView: View {
                     .onTapGesture { withAnimation { showingTimerPopup = false } }
 
                 VStack {
-                    TimerPopupView(countdownTime: $countdownTime, isTimerRunning: $isTimerRunning, startTimer: startCountdown)
+                    TimerPopupView(viewModel: viewModel)
                         .frame(width: 320)
                         .padding()
                         .background(Color(UIColor.systemBackground))
@@ -420,44 +413,11 @@ struct RoutineDetailView: View {
         return false
     }
 
-    private func startCountdown() {
-        isTimerRunning = true
-        countdownTimer?.invalidate()
-
-        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { granted, _ in }
-
-        countdownTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in
-            if countdownTime > 0 {
-                countdownTime -= 1
-            } else {
-                isTimerRunning = false
-                countdownTimer?.invalidate()
-                sendTimerNotification()
-                
-                let generator = UINotificationFeedbackGenerator()
-                generator.notificationOccurred(.success)
-            }
-        }
-    }
-
-    private func sendTimerNotification() {
-        let content = UNMutableNotificationContent()
-        content.title = "Rest Timer Complete"
-        content.body = "Your rest period is over. Ready for the next set!"
-        content.sound = .default
-
-        let request = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)
-        UNUserNotificationCenter.current().add(request)
-    }
 }
 
 struct TimerPopupView: View {
-    @Binding var countdownTime: TimeInterval
-    @Binding var isTimerRunning: Bool
-    var startTimer: () -> Void
-    @State private var customSeconds = ""
-    @FocusState private var isFocused: Bool
-    
+    @ObservedObject var viewModel: FitoraViewModel
+
     var body: some View {
         VStack(spacing: 18) {
             HStack {
@@ -466,7 +426,7 @@ struct TimerPopupView: View {
                 Spacer()
             }
 
-            Text(formatTime(countdownTime))
+            Text(viewModel.formatTime(viewModel.restTimerCountdown))
                 .font(.system(size: 44, weight: .bold, design: .monospaced))
                 .foregroundColor(.blue)
 
@@ -476,12 +436,12 @@ struct TimerPopupView: View {
         }
         .padding()
     }
-    
+
     @ViewBuilder
     private func presetButtons() -> some View {
         HStack(spacing: 10) {
             ForEach([15,30,45,60,90], id: \.self) { t in
-                Button(action: { countdownTime = TimeInterval(t) }) {
+                Button(action: { viewModel.restTimerCountdown = TimeInterval(t) }) {
                     Text("\(t)s")
                         .padding(8)
                         .frame(minWidth: 44)
@@ -492,28 +452,28 @@ struct TimerPopupView: View {
             }
         }
     }
-    
+
     @ViewBuilder
     private func incrementButtons() -> some View {
         HStack(spacing: 12) {
-            Button(action: { countdownTime = max(5, countdownTime - 5) }) {
+            Button(action: { viewModel.restTimerCountdown = max(5, viewModel.restTimerCountdown - 5) }) {
                 Image(systemName: "minus.circle.fill")
                     .font(.title2)
                     .foregroundColor(.blue)
             }
-            Button(action: { countdownTime += 5 }) {
+            Button(action: { viewModel.restTimerCountdown += 5 }) {
                 Image(systemName: "plus.circle.fill")
                     .font(.title2)
                     .foregroundColor(.blue)
             }
         }
     }
-    
+
     @ViewBuilder
     private func controlButtons() -> some View {
         HStack(spacing: 12) {
-            if isTimerRunning {
-                Button(action: { isTimerRunning = false }) {
+            if viewModel.isRestTimerRunning {
+                Button(action: { viewModel.stopRestTimer() }) {
                     Text("Stop")
                         .frame(maxWidth: .infinity)
                         .padding()
@@ -522,7 +482,7 @@ struct TimerPopupView: View {
                         .cornerRadius(10)
                 }
             } else {
-                Button(action: { startTimer() }) {
+                Button(action: { viewModel.startRestTimer() }) {
                     Text("Start")
                         .frame(maxWidth: .infinity)
                         .padding()
@@ -532,7 +492,7 @@ struct TimerPopupView: View {
                 }
             }
 
-            Button(action: { countdownTime = 60 }) {
+            Button(action: { viewModel.restTimerCountdown = 60 }) {
                 Text("Reset")
                     .frame(width: 80)
                     .padding()
@@ -540,12 +500,6 @@ struct TimerPopupView: View {
                     .cornerRadius(10)
             }
         }
-    }
-    
-    private func formatTime(_ seconds: TimeInterval) -> String {
-        let mins = Int(seconds) / 60
-        let secs = Int(seconds) % 60
-        return String(format: "%02d:%02d", mins, secs)
     }
 }
 
@@ -663,21 +617,19 @@ struct ExerciseCard: View {
     
     @ViewBuilder
     private func actionButtons() -> some View {
-        Button(action: onRename) {
-            Image(systemName: "pencil")
-                .font(.system(size: 14, weight: .medium))
-                .foregroundColor(.blue.opacity(0.7))
+        Menu {
+            Button(action: onRename) {
+                Label("Rename", systemImage: "pencil")
+            }
+            Button(role: .destructive, action: onDelete) {
+                Label("Delete", systemImage: "trash")
+            }
+        } label: {
+            Image(systemName: "ellipsis")
+                .font(.system(size: 16, weight: .medium))
+                .foregroundColor(.secondary)
                 .padding(8)
-                .background(Color.blue.opacity(0.1))
-                .clipShape(Circle())
-        }
-        
-        Button(action: onDelete) {
-            Image(systemName: "trash")
-                .font(.system(size: 14, weight: .medium))
-                .foregroundColor(.red.opacity(0.7))
-                .padding(8)
-                .background(Color.red.opacity(0.1))
+                .background(Color(UIColor.tertiarySystemFill))
                 .clipShape(Circle())
         }
     }

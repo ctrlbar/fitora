@@ -110,6 +110,13 @@ struct PRRecord: Identifiable, Hashable {
     }
 }
 
+struct ActiveWorkoutSession: Codable {
+    var routineId: UUID
+    var dayId: UUID
+    var startTime: Date
+    var activeDay: WorkoutDay
+}
+
 struct BodyStatLog: Identifiable, Codable, Hashable {
     var id = UUID()
     var date: Date
