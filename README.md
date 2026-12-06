@@ -3,10 +3,10 @@
 Fitora is a native iOS app for planning workout routines, logging sets during a session and tracking strength progress over time. It ships with ready-made programs for different equipment setups and a searchable library of 800+ exercises with images and instructions. It also detects personal records automatically. All data stays on the device: no account, no backend.
 
 <p align="center">
-  <img src="Apple%20iPhone%2016%20Pro%20Max%20(1320x2868)/Apple%20iPhone%2016%20Pro%20Max%20Screenshot%201.png" width="22%" />
-  <img src="Apple%20iPhone%2016%20Pro%20Max%20(1320x2868)/Apple%20iPhone%2016%20Pro%20Max%20Screenshot%202.png" width="22%" />
-  <img src="Apple%20iPhone%2016%20Pro%20Max%20(1320x2868)/Apple%20iPhone%2016%20Pro%20Max%20Screenshot%203.png" width="22%" />
-  <img src="Apple%20iPhone%2016%20Pro%20Max%20(1320x2868)/Apple%20iPhone%2016%20Pro%20Max%20Screenshot%204.png" width="22%" />
+  <img src="docs/screenshots/appstore-1.png" width="22%" />
+  <img src="docs/screenshots/appstore-2.png" width="22%" />
+  <img src="docs/screenshots/appstore-3.png" width="22%" />
+  <img src="docs/screenshots/appstore-4.png" width="22%" />
 </p>
 
 ## Features
@@ -33,11 +33,16 @@ Fitora is a native iOS app for planning workout routines, logging sets during a 
 - **Estimated one-rep max** (Epley formula) shown for each logged set.
 - **Automatic PR detection** after every workout, compared with your previous best.
 - A **calendar log** that highlights workout days, with details for each workout.
-- **Body stats:** track weight and body-fat % over 7- and 30-day ranges, with a goal line.
+- **Body stats:** track weight and body-fat % with a goal line, viewable over 7 days up to all time.
 - **Metric and imperial** units.
 
 ### Onboarding
 - An interactive in-app **tutorial** with spotlight tooltips that walks new users through the main features. It can be replayed from Settings.
+
+<p align="center">
+  <img src="docs/screenshots/exercise-library.png" width="30%" />
+  <img src="docs/screenshots/weight-progress.png" width="30%" />
+</p>
 
 ## Tech stack
 
