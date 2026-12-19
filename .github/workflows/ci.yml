@@ -1,0 +1,47 @@
+# Builds the app and runs the unit tests on every push.
+# The real work lives in scripts/ci-test.sh, so a CI run can be reproduced locally.
+name: CI
+
+on:
+  push:
+  workflow_dispatch: # allows a manual run from the Actions tab
+
+# This job only needs to read the code.
+permissions:
+  contents: read
+
+# If you push twice quickly to the same branch, cancel the older run.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Build and test
+    runs-on: macos-26
+    timeout-minutes: 30
+
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v4
+
+      # The project needs Xcode 26 or newer (it uses SWIFT_DEFAULT_ACTOR_ISOLATION).
+      # Runner images ship several Xcode versions; list them and pick the newest.
+      - name: Select newest Xcode
+        run: |
+          ls -d /Applications/Xcode_*.app
+          XCODE_APP=$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)
+          sudo xcode-select --switch "$XCODE_APP"
+          xcodebuild -version
+
+      - name: Build and run unit tests
+        run: scripts/ci-test.sh
+
+      # On failure, keep the full test report so it can be opened in Xcode.
+      - name: Upload test results
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: TestResults
+          path: build/TestResults.xcresult
+          retention-days: 7

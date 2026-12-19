@@ -1,0 +1,164 @@
+# Known issues in Fitora v1.2
+
+These issues came out of an engineering audit of v1.2 (git tag
+`v1.2-baseline`). How the app is built is described in
+[ARCHITECTURE-before.md](ARCHITECTURE-before.md).
+
+Each issue keeps its ID even if its priority changes, so references stay valid.
+
+**Status**
+- **Confirmed**: reproduced in the running app, with evidence below.
+- **Code-traced**: found by reading and tracing the code, not yet reproduced.
+- **Revised**: an earlier claim turned out to be partly wrong. The correction is noted.
+
+**Priority**
+- **Critical**: corrupts or loses user data during normal use.
+- **High**: a wrong result users will notice, or a structural problem that blocks fixing others.
+- **Medium**: a real defect in a less common path.
+- **Low**: cleanup.
+
+## Overview
+
+| ID | Priority | Status | Issue |
+|---|---|---|---|
+| C1 | Critical | **Confirmed** | A logged workout records the values from when it started, not what the user entered |
+| C2 | Critical | Code-traced | A failed decode silently replaces saved data with an empty list, then overwrites it |
+| C3 | Critical | Code-traced | Saves run on a concurrent queue and can finish out of order |
+| H1 | High | **Confirmed** | Detected PRs are cleared before the summary screen shows them |
+| H2 | Medium | **Revised** | Sample routines get new IDs on every regeneration, and notes are cleared on every launch |
+| H3 | High | Code-traced | Switching units relabels stored weights without converting them |
+| H4 | High | Code-traced | History matches exercises and routines by name, so renaming splits history |
+| H5 | High | Code-traced | One 1,036-line view model owns everything, so its logic can't be tested in isolation |
+| H6 | High | Code-traced | The rest timer drifts while scrolling, ignores +/-5 s changes, and restarts at 0 |
+| H7 | High | Code-traced | The exercise catalog is fully re-downloaded (hundreds of requests), twice, with no cache |
+| H8 | High | Partly addressed | No tests at the baseline. Stage 0 added a test target and CI |
+| M1 | Medium | Code-traced | Deleting a routine mid-workout makes Finish silently discard the workout |
+| M2 | Medium | Code-traced | Editing one chart point overwrites every set of every workout that day |
+| M3 | Medium | Code-traced | Finishing a workout can replace a manual entry for the same routine and day |
+| M4 | Medium | Code-traced | UI state (`isExpanded`, `isCompleted`) is persisted inside domain models |
+| M5 | Medium | Code-traced | PR rule counts warm-up and unfinished sets and ignores reps |
+| M6 | Medium | Code-traced | Errors are swallowed by `try?`. Debug `print` calls ship in release builds |
+| M7 | Medium | Code-traced | Session recovery partly relies on `willTerminate`, which iOS often doesn't send |
+| M8 | Medium | Code-traced | No accessibility labels. Icon-only buttons are unlabeled for VoiceOver |
+| L1 | Low | Confirmed | The summary counts sets with no weight as performed ("3 sets") |
+| L2 | Low | Code-traced | Dead code: `syncExerciseToHistory` (returns immediately), `logWorkout` |
+
+---
+
+## C1: Logged workout does not match what the user entered
+
+**Status:** Confirmed on 2026-12-19, iPhone 18 Pro simulator, iOS 27.3, Debug build of `v1.2-baseline`.
+
+**What happens.** During a workout, the set fields edit the routine *template*.
+`finishWorkout` saves `activeDay`, a copy of the day taken when the workout
+started. History therefore records the template's values from the moment you
+tapped Start. Your entries show up only as next session's pre-filled values.
+
+**Code**
+- `Views/RoutineDetailView.swift:248-252`: the exercise binding's setter calls `updateExercise`, which writes into `routines[...]`.
+- `ViewModels/FitoraViewModel.swift:428-432`: `startWorkout` copies the day into `activeDay`.
+- `ViewModels/FitoraViewModel.swift:456-462`: `finishWorkout` logs `activeDay.exercises`.
+
+**Steps to reproduce**
+1. Fresh install. Skip onboarding and the tutorial.
+2. Home → Sample Routines → Full Body → Full Body → **Add to My Routines**.
+3. Home → My Full Body → Full Body → **Start Routine**.
+4. Expand Barbell Squat and enter **100** kg in set 1. Tap **Finish Exercise**, then **Finish Routine**.
+5. Start the same day again. Set 1 is now pre-filled with 100. Change it to **110**, finish the exercise and the routine.
+6. Read the saved history (see "Reading saved data" below).
+
+**Observed**
+
+| Workout | Entered (set 1) | Saved in history |
+|---|---|---|
+| 1 | 100 kg × 6 | no weight × 6 |
+| 2 | 110 kg × 6 | 100 kg × 6 |
+| 3 | 110 kg × 6 (unchanged) | 110 kg × 6 |
+
+**Expected:** history records exactly what was entered during that workout.
+
+**Impact:** every logged workout is one session behind. Charts and PR detection
+are computed from wrong data.
+
+<p>
+  <img src="images/c1-typed-100.png" width="30%" alt="Workout 1: 100 kg entered for set 1" />
+  <img src="images/c1-typed-110.png" width="30%" alt="Workout 2: 110 kg entered for set 1" />
+</p>
+
+*Left: workout 1, 100 kg entered (saved with no weight). Right: workout 2, 110 kg entered (saved as 100 kg).*
+
+**Planned fix (Stage 1):** make the in-progress session the only data the
+workout screen edits. On finish, copy its values back to the template as
+"last used". Stage 2 separates templates from logged sessions in the data model.
+
+---
+
+## H1: Detected PRs are never shown
+
+**Status:** Confirmed on 2026-12-19, same setup as C1.
+
+**What happens.** `finishWorkout` computes PRs and stores them in
+`lastPRRecords`, then calls `resetWorkoutState()` in the same function, which
+sets `lastPRRecords = []`. The summary sheet only reads it afterward, so it is
+always empty.
+
+**Code**
+- `ViewModels/FitoraViewModel.swift:498`: `lastPRRecords = prExercises`
+- `ViewModels/FitoraViewModel.swift:535`: `resetWorkoutState()`
+- `ViewModels/FitoraViewModel.swift:567`: `lastPRRecords = []`
+- `Views/WorkoutSummaryView.swift:87`: the summary's PR section reads `lastPRRecords`
+
+**Steps to reproduce.** Continue from the C1 steps. Start the routine a third
+time with set 1 pre-filled at 110 kg, check the exercise off without changes,
+and finish. 110 kg beats the previous best of 100 kg.
+
+**Observed:** the app's console prints `✅ Total PRs detected: 1`. The
+summary shows no PR section.
+
+**Expected:** the summary lists Barbell Squat: 110 kg (+10 kg).
+
+<img src="images/h1-summary-no-pr.png" width="30%" alt="Workout summary with no PR section" />
+
+**Planned fix (Stage 1):** `finishWorkout` returns the completed workout and
+its PRs as one value, and the summary is presented from that value instead of
+shared state that gets reset.
+
+---
+
+## H2: Sample routine IDs and notes (revised)
+
+**Original claim:** workout input is written into sample templates, which could
+make the sample-program migration check (`FitoraViewModel.swift:876-893`) fire
+on every launch.
+
+**Correction:** a workout can't be started on a sample routine. **Start Routine**
+only appears on custom routines (`RoutineDetailView.swift:294`), so users copy a
+sample first. Workout input never reaches sample templates. Priority lowered
+from High to Medium.
+
+**Still true**
+- `ExerciseData.sampleRoutines` (`Data/ExerciseData.swift:4`) is a computed
+  property, so each regeneration creates new UUIDs. A saved active-routine ID
+  that points at a sample stops matching after a regeneration.
+- `clearSampleNotes()` runs on every launch (`FitoraViewModel.swift:815`).
+
+---
+
+## Reading saved data
+
+To check what the app actually persisted, read its UserDefaults on the simulator:
+
+```bash
+D=$(xcrun simctl get_app_container booted testX.Fitora data)
+xcrun simctl spawn booted defaults export "$D/Library/Preferences/testX.Fitora" /tmp/fitora.plist
+plutil -extract workout_history raw -o - /tmp/fitora.plist | base64 -d | python3 -m json.tool
+```
+
+Read it through `defaults export`, not by opening the `.plist` file directly.
+UserDefaults writes to disk lazily, so the file can lag a few seconds behind
+what the app has saved.
+
+## Issues found by code tracing only
+
+The other issues above come from the audit and have not been reproduced yet.
+Each one will be reproduced, ideally as a failing test, before it is fixed.

@@ -6,11 +6,27 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXContainerItemProxy section */
+		CE8F17D430D727F50081EFC4 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = CEFD360C2F00D15C00C68BF7 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = CEFD36132F00D15C00C68BF7;
+			remoteInfo = Fitora;
+		};
+/* End PBXContainerItemProxy section */
+
 /* Begin PBXFileReference section */
+		CE8F17D030D727F50081EFC4 /* FitoraTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = FitoraTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		CEFD36142F00D15C00C68BF7 /* Fitora.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Fitora.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
+		CE8F17D130D727F50081EFC4 /* FitoraTests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = FitoraTests;
+			sourceTree = "<group>";
+		};
 		CEFD36162F00D15C00C68BF7 /* Fitora */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = Fitora;
@@ -19,6 +35,13 @@
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
+		CE8F17CD30D727F50081EFC4 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		CEFD36112F00D15C00C68BF7 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
@@ -33,6 +56,7 @@
 			isa = PBXGroup;
 			children = (
 				CEFD36162F00D15C00C68BF7 /* Fitora */,
+				CE8F17D130D727F50081EFC4 /* FitoraTests */,
 				CEFD36152F00D15C00C68BF7 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -41,6 +65,7 @@
 			isa = PBXGroup;
 			children = (
 				CEFD36142F00D15C00C68BF7 /* Fitora.app */,
+				CE8F17D030D727F50081EFC4 /* FitoraTests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -48,6 +73,29 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
+		CE8F17CF30D727F50081EFC4 /* FitoraTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = CE8F17D830D727F50081EFC4 /* Build configuration list for PBXNativeTarget "FitoraTests" */;
+			buildPhases = (
+				CE8F17CC30D727F50081EFC4 /* Sources */,
+				CE8F17CD30D727F50081EFC4 /* Frameworks */,
+				CE8F17CE30D727F50081EFC4 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				CE8F17D530D727F50081EFC4 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				CE8F17D130D727F50081EFC4 /* FitoraTests */,
+			);
+			name = FitoraTests;
+			packageProductDependencies = (
+			);
+			productName = FitoraTests;
+			productReference = CE8F17D030D727F50081EFC4 /* FitoraTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
 		CEFD36132F00D15C00C68BF7 /* Fitora */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = CEFD361F2F00D15E00C68BF7 /* Build configuration list for PBXNativeTarget "Fitora" */;
@@ -77,9 +125,13 @@
 			isa = PBXProject;
 			attributes = {
 				BuildIndependentTargetsInParallel = 1;
-				LastSwiftUpdateCheck = 2600;
+				LastSwiftUpdateCheck = 2730;
 				LastUpgradeCheck = 2600;
 				TargetAttributes = {
+					CE8F17CF30D727F50081EFC4 = {
+						CreatedOnToolsVersion = 27.3;
+						TestTargetID = CEFD36132F00D15C00C68BF7;
+					};
 					CEFD36132F00D15C00C68BF7 = {
 						CreatedOnToolsVersion = 26.0.1;
 					};
@@ -100,11 +152,19 @@
 			projectRoot = "";
 			targets = (
 				CEFD36132F00D15C00C68BF7 /* Fitora */,
+				CE8F17CF30D727F50081EFC4 /* FitoraTests */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
+		CE8F17CE30D727F50081EFC4 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		CEFD36122F00D15C00C68BF7 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -115,6 +175,13 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
+		CE8F17CC30D727F50081EFC4 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		CEFD36102F00D15C00C68BF7 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -124,7 +191,57 @@
 		};
 /* End PBXSourcesBuildPhase section */
 
+/* Begin PBXTargetDependency section */
+		CE8F17D530D727F50081EFC4 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = CEFD36132F00D15C00C68BF7 /* Fitora */;
+			targetProxy = CE8F17D430D727F50081EFC4 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
 /* Begin XCBuildConfiguration section */
+		CE8F17D630D727F50081EFC4 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = testX.FitoraTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				STRING_CATALOG_GENERATE_SYMBOLS = NO;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Fitora.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Fitora";
+			};
+			name = Debug;
+		};
+		CE8F17D730D727F50081EFC4 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = testX.FitoraTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				STRING_CATALOG_GENERATE_SYMBOLS = NO;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Fitora.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Fitora";
+			};
+			name = Release;
+		};
 		CEFD361D2F00D15E00C68BF7 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -323,6 +440,15 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
+		CE8F17D830D727F50081EFC4 /* Build configuration list for PBXNativeTarget "FitoraTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				CE8F17D630D727F50081EFC4 /* Debug */,
+				CE8F17D730D727F50081EFC4 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 		CEFD360F2F00D15C00C68BF7 /* Build configuration list for PBXProject "Fitora" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
