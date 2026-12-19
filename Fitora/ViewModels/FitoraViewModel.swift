@@ -1,6 +1,7 @@
 import SwiftUI
 import Combine
 import UserNotifications
+import os
 
 class FitoraViewModel: ObservableObject {
     @Published var routines: [Routine] = []
@@ -276,12 +277,7 @@ class FitoraViewModel: ObservableObject {
     }
 
     private func saveCustomExercises() {
-        let itemsToSave = self.customExercises
-        DispatchQueue.global(qos: .background).async {
-            if let encoded = try? JSONEncoder().encode(itemsToSave) {
-                self.defaults.set(encoded, forKey: self.customExercisesKey)
-            }
-        }
+        persist(customExercises, forKey: customExercisesKey)
     }
     
     func copyRoutine(_ routine: Routine) {
@@ -745,31 +741,55 @@ class FitoraViewModel: ObservableObject {
     }
     
     // MARK: - Persistence
+
+    private static let logger = Logger(subsystem: "Fitora", category: "Persistence")
+
+    /// Encodes `value` and stores it under `key`, synchronously, on the main actor.
+    ///
+    /// Saves used to be dispatched to a concurrent background queue, so two quick
+    /// saves could finish in either order and an older snapshot could win, and a
+    /// save could still be pending when the app was killed (C3). The data is small,
+    /// so encoding on the main actor is cheap. Once `set` returns, UserDefaults
+    /// owns the value and persists it even if the app is killed right afterward.
+    private func persist<T: Encodable>(_ value: T, forKey key: String) {
+        do {
+            defaults.set(try JSONEncoder().encode(value), forKey: key)
+        } catch {
+            Self.logger.error("Failed to encode \(key, privacy: .public): \(String(describing: error), privacy: .public)")
+        }
+    }
+
+    /// Decodes the value stored under `key`, or returns nil if nothing is stored.
+    ///
+    /// If data exists but can't be decoded (for example after an incompatible
+    /// model change), the raw bytes are copied to `<key>.unreadable-backup` before
+    /// returning nil. Callers then start from empty data, and their next save
+    /// replaces the original, but the backup keeps a recoverable copy (C2).
+    private func loadStored<T: Decodable>(_ type: T.Type, forKey key: String) -> T? {
+        guard let data = defaults.data(forKey: key) else { return nil }
+        do {
+            return try JSONDecoder().decode(T.self, from: data)
+        } catch {
+            Self.logger.error("Stored \(key, privacy: .public) could not be decoded; backing it up. \(String(describing: error), privacy: .public)")
+            let backupKey = key + ".unreadable-backup"
+            // Keep the first unreadable copy; a later failure must not replace it.
+            if defaults.data(forKey: backupKey) == nil {
+                defaults.set(data, forKey: backupKey)
+            }
+            return nil
+        }
+    }
+
     private func saveRoutines() {
-        let routinesToSave = self.routines
-        DispatchQueue.global(qos: .background).async {
-            if let encoded = try? JSONEncoder().encode(routinesToSave) {
-                self.defaults.set(encoded, forKey: self.routinesKey)
-            }
-        }
+        persist(routines, forKey: routinesKey)
     }
-    
+
     private func saveHistory() {
-        let historyToSave = self.workoutHistory
-        DispatchQueue.global(qos: .background).async {
-            if let encoded = try? JSONEncoder().encode(historyToSave) {
-                self.defaults.set(encoded, forKey: self.historyKey)
-            }
-        }
+        persist(workoutHistory, forKey: historyKey)
     }
-    
+
     private func saveProfile() {
-        let profileToSave = self.userProfile
-        DispatchQueue.global(qos: .background).async {
-            if let encoded = try? JSONEncoder().encode(profileToSave) {
-                self.defaults.set(encoded, forKey: self.profileKey)
-            }
-        }
+        persist(userProfile, forKey: profileKey)
     }
 
     func saveActiveWorkout() {
@@ -785,9 +805,7 @@ class FitoraViewModel: ObservableObject {
             startTime: startTime,
             activeDay: day
         )
-        if let encoded = try? JSONEncoder().encode(session) {
-            self.defaults.set(encoded, forKey: activeWorkoutSessionKey)
-        }
+        persist(session, forKey: activeWorkoutSessionKey)
     }
 
     private func clearActiveWorkout() {
@@ -795,8 +813,7 @@ class FitoraViewModel: ObservableObject {
     }
 
     private func restoreActiveWorkout() {
-        guard let data = self.defaults.data(forKey: activeWorkoutSessionKey),
-              let session = try? JSONDecoder().decode(ActiveWorkoutSession.self, from: data) else {
+        guard let session = loadStored(ActiveWorkoutSession.self, forKey: activeWorkoutSessionKey) else {
             return
         }
 
@@ -823,70 +840,85 @@ class FitoraViewModel: ObservableObject {
     }
     
     private func loadData() {
-        DispatchQueue.global(qos: .userInitiated).async {
-            let routinesData = self.defaults.data(forKey: self.routinesKey)
-            let historyData = self.defaults.data(forKey: self.historyKey)
-            let profileData = self.defaults.data(forKey: self.profileKey)
-            
-            let decodedRoutines = routinesData.flatMap { try? JSONDecoder().decode([Routine].self, from: $0) } ?? []
-            let decodedHistory = historyData.flatMap { try? JSONDecoder().decode([CompletedWorkout].self, from: $0) } ?? []
-            let decodedProfile = profileData.flatMap { try? JSONDecoder().decode(UserProfile.self, from: $0) }
-            
-            DispatchQueue.main.async {
-                self.routines = decodedRoutines
+        // Load on the next main-queue turn rather than inside init, so views can
+        // observe `isDataLoaded` flipping to true. Decoding happens on the main
+        // actor: the data is small, and the models are main-actor isolated.
+        DispatchQueue.main.async {
+            let decodedRoutines = self.loadStored([Routine].self, forKey: self.routinesKey) ?? []
+            let decodedHistory = self.loadStored([CompletedWorkout].self, forKey: self.historyKey) ?? []
+            let decodedProfile = self.loadStored(UserProfile.self, forKey: self.profileKey)
 
-                // Ensure sample routine notes are cleared on load (fixes old device data)
+            self.routines = decodedRoutines
+
+            // Ensure sample routine notes are cleared on load (fixes old device data)
+            self.clearSampleNotes()
+
+            // If no sample routines exist, restore them
+            if !self.routines.contains(where: { !$0.isCustom }) {
+                let samples = ExerciseData.sampleRoutines
+                self.routines.insert(contentsOf: samples, at: 0)
+                self.saveRoutines()
                 self.clearSampleNotes()
+            } else {
+                // Check if existing sample routines need migration
+                var needsMigration = false
 
-                // If no sample routines exist, restore them
-                if !self.routines.contains(where: { !$0.isCustom }) {
-                    let samples = ExerciseData.sampleRoutines
-                    self.routines.insert(contentsOf: samples, at: 0)
-                    self.saveRoutines()
-                    self.clearSampleNotes()
-                } else {
-                    // Check if existing sample routines need migration
-                    var needsMigration = false
+                // v71: Added Bodyweight workout category
+                let lastSampleVersion = self.defaults.integer(forKey: "sampleProgramsVersion")
+                let currentSampleVersion = 71 // Increment this when sample programs change
+                if lastSampleVersion < currentSampleVersion {
+                    needsMigration = true
+                    self.defaults.set(currentSampleVersion, forKey: "sampleProgramsVersion")
+                }
 
-                    // v71: Added Bodyweight workout category
-                    let lastSampleVersion = self.defaults.integer(forKey: "sampleProgramsVersion")
-                    let currentSampleVersion = 71 // Increment this when sample programs change
-                    if lastSampleVersion < currentSampleVersion {
+                // Check if number of sample programs has changed (new programs added)
+                if !needsMigration {
+                    let currentSampleCount = self.routines.filter { !$0.isCustom }.count
+                    let expectedSampleCount = ExerciseData.sampleRoutines.count
+                    if currentSampleCount != expectedSampleCount {
                         needsMigration = true
-                        self.defaults.set(currentSampleVersion, forKey: "sampleProgramsVersion")
                     }
+                }
 
-                    // Check if number of sample programs has changed (new programs added)
-                    if !needsMigration {
-                        let currentSampleCount = self.routines.filter { !$0.isCustom }.count
-                        let expectedSampleCount = ExerciseData.sampleRoutines.count
-                        if currentSampleCount != expectedSampleCount {
+                // Check for missing categories (v64 migration)
+                if !needsMigration {
+                    for routine in self.routines where !routine.isCustom {
+                        if routine.category == nil {
                             needsMigration = true
+                            break
                         }
                     }
+                }
 
-                    // Check for missing categories (v64 migration)
-                    if !needsMigration {
-                        for routine in self.routines where !routine.isCustom {
-                            if routine.category == nil {
-                                needsMigration = true
-                                break
+                // Check for old exercise names (v65 migration - dumbbell exercises renamed)
+                if !needsMigration {
+                    for routine in self.routines where !routine.isCustom {
+                        for day in routine.days {
+                            for exercise in day.exercises {
+                                // Check for old exercise names or incorrect image paths
+                                if exercise.name == "Dumbbell Shoulder Press" ||
+                                   exercise.name == "Dumbbell Pullover" ||
+                                   exercise.name == "Bent Over Dumbbell Row" ||
+                                   exercise.name == "Dumbbell Tricep Extension" ||
+                                   (exercise.name == "Dumbbell Tricep Extension - Pronated Grip" &&
+                                    exercise.imagePaths.contains("Dumbbell_Tricep_Extension-Pronated_Grip/0.jpg")) {
+                                    needsMigration = true
+                                    break
+                                }
                             }
+                            if needsMigration { break }
                         }
+                        if needsMigration { break }
                     }
+                }
 
-                    // Check for old exercise names (v65 migration - dumbbell exercises renamed)
-                    if !needsMigration {
-                        for routine in self.routines where !routine.isCustom {
-                            for day in routine.days {
-                                for exercise in day.exercises {
-                                    // Check for old exercise names or incorrect image paths
-                                    if exercise.name == "Dumbbell Shoulder Press" ||
-                                       exercise.name == "Dumbbell Pullover" ||
-                                       exercise.name == "Bent Over Dumbbell Row" ||
-                                       exercise.name == "Dumbbell Tricep Extension" ||
-                                       (exercise.name == "Dumbbell Tricep Extension - Pronated Grip" &&
-                                        exercise.imagePaths.contains("Dumbbell_Tricep_Extension-Pronated_Grip/0.jpg")) {
+                // Check for old weight format (weight: 0 -> weight: nil)
+                if !needsMigration {
+                    for routine in self.routines where !routine.isCustom {
+                        for day in routine.days {
+                            for exercise in day.exercises {
+                                for set in exercise.sets {
+                                    if let weight = set.weight, weight == 0 {
                                         needsMigration = true
                                         break
                                     }
@@ -895,52 +927,34 @@ class FitoraViewModel: ObservableObject {
                             }
                             if needsMigration { break }
                         }
-                    }
-
-                    // Check for old weight format (weight: 0 -> weight: nil)
-                    if !needsMigration {
-                        for routine in self.routines where !routine.isCustom {
-                            for day in routine.days {
-                                for exercise in day.exercises {
-                                    for set in exercise.sets {
-                                        if let weight = set.weight, weight == 0 {
-                                            needsMigration = true
-                                            break
-                                        }
-                                    }
-                                    if needsMigration { break }
-                                }
-                                if needsMigration { break }
-                            }
-                            if needsMigration { break }
-                        }
-                    }
-
-                    // Auto-refresh sample programs if they need migration
-                    if needsMigration {
-                        let customRoutines = self.routines.filter { $0.isCustom }
-                        self.routines = ExerciseData.sampleRoutines + customRoutines
-                        self.saveRoutines()
-                        self.clearSampleNotes()
+                        if needsMigration { break }
                     }
                 }
 
-                self.workoutHistory = decodedHistory
-                if let profile = decodedProfile {
-                    self.userProfile = profile
+                // Auto-refresh sample programs if they need migration
+                if needsMigration {
+                    let customRoutines = self.routines.filter { $0.isCustom }
+                    self.routines = ExerciseData.sampleRoutines + customRoutines
+                    self.saveRoutines()
+                    self.clearSampleNotes()
                 }
-                let decodedCustom = self.defaults.data(forKey: self.customExercisesKey).flatMap { try? JSONDecoder().decode([Exercise].self, from: $0) } ?? []
-                self.customExercises = decodedCustom
-                // Restore active routine selection
-                if let activeID = self.defaults.string(forKey: self.activeRoutineKey), let uuid = UUID(uuidString: activeID) {
-                    self.activeRoutineId = uuid
-                }
-
-                // Restore any in-progress workout
-                self.restoreActiveWorkout()
-
-                self.isDataLoaded = true
             }
+
+            self.workoutHistory = decodedHistory
+            if let profile = decodedProfile {
+                self.userProfile = profile
+            }
+            let decodedCustom = self.loadStored([Exercise].self, forKey: self.customExercisesKey) ?? []
+            self.customExercises = decodedCustom
+            // Restore active routine selection
+            if let activeID = self.defaults.string(forKey: self.activeRoutineKey), let uuid = UUID(uuidString: activeID) {
+                self.activeRoutineId = uuid
+            }
+
+            // Restore any in-progress workout
+            self.restoreActiveWorkout()
+
+            self.isDataLoaded = true
         }
     }
 
