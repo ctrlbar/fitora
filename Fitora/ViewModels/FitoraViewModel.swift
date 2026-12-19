@@ -706,8 +706,24 @@ class FitoraViewModel: ObservableObject {
         saveProfile()
     }
     
+    /// Switches kg/lbs and converts every stored weight to the new unit (H3).
     func setUnitSystem(_ system: UnitSystem) {
+        let factor = UnitConversion.weightFactor(from: userProfile.unitSystem, to: system)
+        guard factor != 1 else { return }
+
+        routines = routines.map { UnitConversion.converting($0, by: factor) }
+        workoutHistory = workoutHistory.map { UnitConversion.converting($0, by: factor) }
+        customExercises = customExercises.map { UnitConversion.converting($0, by: factor) }
+        userProfile = UnitConversion.converting(userProfile, by: factor)
         userProfile.unitSystem = system
+        if let session = activeDay {
+            activeDay = UnitConversion.converting(session, by: factor)
+            saveActiveWorkout()
+        }
+
+        saveRoutines()
+        saveHistory()
+        saveCustomExercises()
         saveProfile()
     }
     
