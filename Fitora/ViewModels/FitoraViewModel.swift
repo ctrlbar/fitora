@@ -207,10 +207,40 @@ class FitoraViewModel: ObservableObject {
     }
     
     func refreshSamplePrograms() {
-        let customRoutines = routines.filter { $0.isCustom }
-        routines = ExerciseData.sampleRoutines + customRoutines
+        replaceSampleRoutinesWithBundled()
         saveRoutines()
-        clearSampleNotes()
+    }
+
+    /// The version of the bundled sample programs. Increment it when they change,
+    /// so existing installs pick up the new versions.
+    private static let currentSampleVersion = 71
+
+    /// Replaces the stored sample routines with the bundled ones, keeping custom
+    /// routines in their place after the samples. Sample IDs are stable, so an
+    /// up-to-date sample keeps its ID. Returns old sample IDs mapped to the new
+    /// ID of the sample with the same name, so references can follow.
+    @discardableResult
+    private func replaceSampleRoutinesWithBundled() -> [UUID: UUID] {
+        let bundled = ExerciseData.sampleRoutines
+        var newIDs: [UUID: UUID] = [:]
+        for old in routines where !old.isCustom {
+            if let replacement = bundled.first(where: { $0.name == old.name }) {
+                newIDs[old.id] = replacement.id
+            }
+        }
+        routines = bundled + routines.filter { $0.isCustom }
+        return newIDs
+    }
+
+    /// Whether the stored samples should be replaced with the bundled ones: the
+    /// sample version changed, or the stored samples don't match the bundled
+    /// IDs (missing, added, or saved by a version that used random IDs).
+    private func storedSamplesNeedRefresh() -> Bool {
+        if defaults.integer(forKey: "sampleProgramsVersion") < Self.currentSampleVersion {
+            return true
+        }
+        let storedIDs = routines.filter { !$0.isCustom }.map(\.id)
+        return storedIDs != ExerciseData.sampleRoutines.map(\.id)
     }
 
     // MARK: - Active Routine
@@ -221,22 +251,6 @@ class FitoraViewModel: ObservableObject {
         } else {
             self.defaults.removeObject(forKey: activeRoutineKey)
         }
-    }
-    
-    private func clearSampleNotes() {
-        for rIndex in routines.indices {
-            // Only clear notes from sample (non-custom) routines
-            if !routines[rIndex].isCustom {
-                for dIndex in routines[rIndex].days.indices {
-                    for eIndex in routines[rIndex].days[dIndex].exercises.indices {
-                        for sIndex in routines[rIndex].days[dIndex].exercises[eIndex].sets.indices {
-                            routines[rIndex].days[dIndex].exercises[eIndex].sets[sIndex].notes = ""
-                        }
-                    }
-                }
-            }
-        }
-        saveRoutines()
     }
     
     // MARK: - Onboarding
@@ -850,94 +864,14 @@ class FitoraViewModel: ObservableObject {
 
             self.routines = decodedRoutines
 
-            // Ensure sample routine notes are cleared on load (fixes old device data)
-            self.clearSampleNotes()
-
-            // If no sample routines exist, restore them
-            if !self.routines.contains(where: { !$0.isCustom }) {
-                let samples = ExerciseData.sampleRoutines
-                self.routines.insert(contentsOf: samples, at: 0)
+            // Bring the sample programs up to date. This replaces a series of
+            // one-off checks (count, category, renamed exercises, weight format):
+            // all of them meant "stored samples differ from the bundled ones".
+            var remappedSampleIDs: [UUID: UUID] = [:]
+            if self.storedSamplesNeedRefresh() {
+                remappedSampleIDs = self.replaceSampleRoutinesWithBundled()
+                self.defaults.set(Self.currentSampleVersion, forKey: "sampleProgramsVersion")
                 self.saveRoutines()
-                self.clearSampleNotes()
-            } else {
-                // Check if existing sample routines need migration
-                var needsMigration = false
-
-                // v71: Added Bodyweight workout category
-                let lastSampleVersion = self.defaults.integer(forKey: "sampleProgramsVersion")
-                let currentSampleVersion = 71 // Increment this when sample programs change
-                if lastSampleVersion < currentSampleVersion {
-                    needsMigration = true
-                    self.defaults.set(currentSampleVersion, forKey: "sampleProgramsVersion")
-                }
-
-                // Check if number of sample programs has changed (new programs added)
-                if !needsMigration {
-                    let currentSampleCount = self.routines.filter { !$0.isCustom }.count
-                    let expectedSampleCount = ExerciseData.sampleRoutines.count
-                    if currentSampleCount != expectedSampleCount {
-                        needsMigration = true
-                    }
-                }
-
-                // Check for missing categories (v64 migration)
-                if !needsMigration {
-                    for routine in self.routines where !routine.isCustom {
-                        if routine.category == nil {
-                            needsMigration = true
-                            break
-                        }
-                    }
-                }
-
-                // Check for old exercise names (v65 migration - dumbbell exercises renamed)
-                if !needsMigration {
-                    for routine in self.routines where !routine.isCustom {
-                        for day in routine.days {
-                            for exercise in day.exercises {
-                                // Check for old exercise names or incorrect image paths
-                                if exercise.name == "Dumbbell Shoulder Press" ||
-                                   exercise.name == "Dumbbell Pullover" ||
-                                   exercise.name == "Bent Over Dumbbell Row" ||
-                                   exercise.name == "Dumbbell Tricep Extension" ||
-                                   (exercise.name == "Dumbbell Tricep Extension - Pronated Grip" &&
-                                    exercise.imagePaths.contains("Dumbbell_Tricep_Extension-Pronated_Grip/0.jpg")) {
-                                    needsMigration = true
-                                    break
-                                }
-                            }
-                            if needsMigration { break }
-                        }
-                        if needsMigration { break }
-                    }
-                }
-
-                // Check for old weight format (weight: 0 -> weight: nil)
-                if !needsMigration {
-                    for routine in self.routines where !routine.isCustom {
-                        for day in routine.days {
-                            for exercise in day.exercises {
-                                for set in exercise.sets {
-                                    if let weight = set.weight, weight == 0 {
-                                        needsMigration = true
-                                        break
-                                    }
-                                }
-                                if needsMigration { break }
-                            }
-                            if needsMigration { break }
-                        }
-                        if needsMigration { break }
-                    }
-                }
-
-                // Auto-refresh sample programs if they need migration
-                if needsMigration {
-                    let customRoutines = self.routines.filter { $0.isCustom }
-                    self.routines = ExerciseData.sampleRoutines + customRoutines
-                    self.saveRoutines()
-                    self.clearSampleNotes()
-                }
             }
 
             self.workoutHistory = decodedHistory
@@ -948,7 +882,13 @@ class FitoraViewModel: ObservableObject {
             self.customExercises = decodedCustom
             // Restore active routine selection
             if let activeID = self.defaults.string(forKey: self.activeRoutineKey), let uuid = UUID(uuidString: activeID) {
-                self.activeRoutineId = uuid
+                if let newID = remappedSampleIDs[uuid] {
+                    // The active routine was a sample that was just replaced.
+                    self.defaults.set(newID.uuidString, forKey: self.activeRoutineKey)
+                    self.activeRoutineId = newID
+                } else {
+                    self.activeRoutineId = uuid
+                }
             }
 
             // Restore any in-progress workout

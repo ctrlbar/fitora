@@ -1,7 +1,16 @@
+import CryptoKit
 import Foundation
 
 struct ExerciseData {
-    static var sampleRoutines: [Routine] {
+    /// The bundled sample programs.
+    ///
+    /// Every ID is derived from the routine name and the item's position, so the
+    /// samples get the same IDs on every launch and every refresh. They used to be
+    /// regenerated with random IDs, which broke anything that referred to a sample,
+    /// such as the saved active routine (issue H2).
+    static let sampleRoutines: [Routine] = withStableIDs(makeSampleRoutines())
+
+    private static func makeSampleRoutines() -> [Routine] {
         // v29: clear descriptive notes for sample routines
         let warmUpNote = ""
         let workingNote = ""
@@ -254,6 +263,38 @@ struct ExerciseData {
                 category: .bodyweight
             )
         ]
-        
+    }
+
+    /// Replaces every ID in `routines` with one derived from the routine name and
+    /// position. This also gives each set its own ID: sets copied from a shared
+    /// array, like `standardSets`, used to share theirs.
+    private static func withStableIDs(_ routines: [Routine]) -> [Routine] {
+        var routines = routines
+        for r in routines.indices {
+            let routinePath = "fitora.sample/" + routines[r].name
+            routines[r].id = stableUUID(routinePath)
+            for d in routines[r].days.indices {
+                let dayPath = "\(routinePath)/day\(d)"
+                routines[r].days[d].id = stableUUID(dayPath)
+                for e in routines[r].days[d].exercises.indices {
+                    let exercisePath = "\(dayPath)/exercise\(e)"
+                    routines[r].days[d].exercises[e].id = stableUUID(exercisePath)
+                    for s in routines[r].days[d].exercises[e].sets.indices {
+                        routines[r].days[d].exercises[e].sets[s].id = stableUUID("\(exercisePath)/set\(s)")
+                    }
+                }
+            }
+        }
+        return routines
+    }
+
+    /// A UUID that is always the same for the same `key`: the first 16 bytes of
+    /// its SHA-256 hash, with the RFC 9562 version-8 and variant bits set.
+    private static func stableUUID(_ key: String) -> UUID {
+        var bytes = Array(SHA256.hash(data: Data(key.utf8)).prefix(16))
+        bytes[6] = (bytes[6] & 0x0F) | 0x80 // version 8 (custom)
+        bytes[8] = (bytes[8] & 0x3F) | 0x80 // RFC variant
+        return UUID(uuid: (bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5], bytes[6], bytes[7],
+                           bytes[8], bytes[9], bytes[10], bytes[11], bytes[12], bytes[13], bytes[14], bytes[15]))
     }
 }
