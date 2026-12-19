@@ -23,7 +23,7 @@ jobs:
 
     steps:
       - name: Check out code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       # The project needs Xcode 26 or newer (it uses SWIFT_DEFAULT_ACTOR_ISOLATION).
       # Runner images ship several Xcode versions; list them and pick the newest.
