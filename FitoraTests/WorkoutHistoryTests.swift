@@ -10,10 +10,7 @@ final class WorkoutHistoryTests: FitoraTestCase {
         let (routine, day, squat) = makeRoutineWithSquat(in: viewModel, weight: 100)
 
         viewModel.startWorkout(routine: routine, day: day)
-        var edited = squat
-        edited.sets[0].weight = 115
-        edited.isCompleted = true
-        viewModel.updateExercise(edited, in: day, of: routine)
+        setWeight(115, of: squat, in: viewModel, day: day, routine: routine)
         viewModel.toggleExerciseCompletion(exerciseId: squat.id)
 
         viewModel.deleteRoutine(routine)
@@ -30,15 +27,31 @@ final class WorkoutHistoryTests: FitoraTestCase {
         let viewModel = try await makeLoadedViewModel()
         let (routine, day, squat) = makeRoutineWithSquat(in: viewModel, weight: 100)
         viewModel.startWorkout(routine: routine, day: day)
-        var edited = squat
-        edited.isCompleted = true
-        viewModel.updateExercise(edited, in: day, of: routine)
+        viewModel.setExerciseCompleted(exerciseId: squat.id, true)
 
         let index = try XCTUnwrap(viewModel.routines.firstIndex { $0.id == routine.id })
         viewModel.deleteRoutine(at: IndexSet(integer: index))
         viewModel.finishWorkout()
 
         XCTAssertEqual(viewModel.workoutHistory.last?.exercises.map(\.name), ["Squat"])
+    }
+
+    /// The gap left open in Stage 1: delete the routine, then the app is killed
+    /// before Finish. The saved session is self-contained now, so it survives.
+    func testWorkoutOfDeletedRoutineSurvivesRelaunch() async throws {
+        let viewModel = try await makeLoadedViewModel()
+        let (routine, day, squat) = makeRoutineWithSquat(in: viewModel, weight: 100)
+        viewModel.startWorkout(routine: routine, day: day)
+        setWeight(117.5, of: squat, in: viewModel, day: day, routine: routine)
+        viewModel.setExerciseCompleted(exerciseId: squat.id, true)
+        viewModel.deleteRoutine(routine)
+
+        let relaunched = try await relaunch()
+        XCTAssertTrue(relaunched.isWorkoutInProgress)
+        relaunched.finishWorkout()
+
+        XCTAssertEqual(relaunched.workoutHistory.last?.routineName, "Test Routine")
+        XCTAssertEqual(relaunched.workoutHistory.last?.exercises.first?.sets.first?.weight, 117.5)
     }
 
     func testFinishingDoesNotReplaceManualEntryForSameRoutineAndDay() async throws {

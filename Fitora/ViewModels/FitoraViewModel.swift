@@ -13,8 +13,11 @@ class FitoraViewModel: ObservableObject {
     @Published var workoutStartTime: Date?
     @Published var activeRoutineId: UUID?
     @Published var activeDay: WorkoutDay?
-    /// Name of the routine the workout in progress belongs to, kept so the workout
-    /// can still be logged if that routine is deleted mid-workout (M1).
+    /// The routine the workout in progress belongs to. Kept separately from
+    /// `activeRoutineId` (the routine selected on Home, which the user can change
+    /// mid-workout), and with its name, so the workout can still be logged if the
+    /// routine is deleted mid-workout (M1).
+    private var workoutRoutineId: UUID?
     private var activeWorkoutRoutineName: String?
 
     var activeRoutine: Routine? {
@@ -318,30 +321,17 @@ class FitoraViewModel: ObservableObject {
     }
     
     func deleteRoutine(at offsets: IndexSet) {
-        offsets.forEach { preserveActiveWorkout(beforeDeleting: routines[$0]) }
         routines.remove(atOffsets: offsets)
         saveRoutines()
     }
 
     func deleteRoutine(_ routine: Routine) {
         if let index = routines.firstIndex(where: { $0.id == routine.id }) {
-            preserveActiveWorkout(beforeDeleting: routines[index])
             routines.remove(at: index)
             saveRoutines()
         }
     }
 
-    /// If `routine` has the workout in progress, copies its current day into
-    /// `activeDay` so `finishWorkout()` can still log what was entered after the
-    /// routine is gone. Finish used to discard the workout silently (M1).
-    private func preserveActiveWorkout(beforeDeleting routine: Routine) {
-        guard isWorkoutInProgress, routine.id == activeRoutineId,
-              let sessionDayID = activeDay?.id,
-              let currentDay = routine.days.first(where: { $0.id == sessionDayID }) else { return }
-        activeDay = currentDay
-        activeWorkoutRoutineName = routine.name
-    }
-    
     func renameRoutine(_ routine: Routine, to newName: String) {
         if let index = routines.firstIndex(where: { $0.id == routine.id }) {
             routines[index].name = newName
@@ -365,40 +355,67 @@ class FitoraViewModel: ObservableObject {
     }
     
     // MARK: - Exercises
+    // MARK: - Editing a day's exercises
+    //
+    // During a workout, the workout session (`activeDay`) is the only copy of that
+    // day that gets edited. The routine template is updated once, when the workout
+    // finishes. Before Stage 2, the screen edited the template while finish logged
+    // the session, so two copies drifted apart (issue C1). Every edit below goes
+    // through `editDay`, which picks the right copy.
+
+    /// Applies `change` to the session if `dayID` is the day being worked out,
+    /// otherwise to that day in the routine template, then saves.
+    private func editDay(_ dayID: UUID, in routineID: UUID, _ change: (inout WorkoutDay) -> Void) {
+        if isWorkoutInProgress, var session = activeDay, session.id == dayID {
+            change(&session)
+            activeDay = session
+            saveActiveWorkout()
+        } else if let rIndex = routines.firstIndex(where: { $0.id == routineID }),
+                  let dIndex = routines[rIndex].days.firstIndex(where: { $0.id == dayID }) {
+            change(&routines[rIndex].days[dIndex])
+            saveRoutines()
+        }
+    }
+
+    /// Whether `dayID` is the day of the workout in progress.
+    func isWorkoutDay(_ dayID: UUID) -> Bool {
+        isWorkoutInProgress && activeDay?.id == dayID
+    }
+
     func addExercise(to day: WorkoutDay, in routine: Routine, exercise: Exercise) {
-        if let routineIndex = routines.firstIndex(where: { $0.id == routine.id }),
-           let dayIndex = routines[routineIndex].days.firstIndex(where: { $0.id == day.id }) {
-            routines[routineIndex].days[dayIndex].exercises.append(exercise)
-            saveRoutines()
-        }
+        editDay(day.id, in: routine.id) { $0.exercises.append(exercise) }
     }
-    
+
     func updateExercise(_ exercise: Exercise, in day: WorkoutDay, of routine: Routine) {
-        if let routineIndex = routines.firstIndex(where: { $0.id == routine.id }),
-           let dayIndex = routines[routineIndex].days.firstIndex(where: { $0.id == day.id }),
-           let exerciseIndex = routines[routineIndex].days[dayIndex].exercises.firstIndex(where: { $0.id == exercise.id }) {
-            routines[routineIndex].days[dayIndex].exercises[exerciseIndex] = exercise
-            saveRoutines()
+        editDay(day.id, in: routine.id) { day in
+            if let index = day.exercises.firstIndex(where: { $0.id == exercise.id }) {
+                day.exercises[index] = exercise
+            }
         }
     }
-    
-    func deleteExercise(at offsets: IndexSet, from day: WorkoutDay, in routine: Routine) {
-        if let routineIndex = routines.firstIndex(where: { $0.id == routine.id }),
-           let dayIndex = routines[routineIndex].days.firstIndex(where: { $0.id == day.id }) {
-            routines[routineIndex].days[dayIndex].exercises.remove(atOffsets: offsets)
-            saveRoutines()
+
+    func deleteExercise(_ exercise: Exercise, from day: WorkoutDay, in routine: Routine) {
+        editDay(day.id, in: routine.id) { day in
+            day.exercises.removeAll { $0.id == exercise.id }
         }
     }
-    
+
     func renameExercise(_ exercise: Exercise, in day: WorkoutDay, of routine: Routine, to newName: String) {
-        if let rIndex = routines.firstIndex(where: { $0.id == routine.id }),
-           let dIndex = routines[rIndex].days.firstIndex(where: { $0.id == day.id }),
-           let eIndex = routines[rIndex].days[dIndex].exercises.firstIndex(where: { $0.id == exercise.id }) {
-            routines[rIndex].days[dIndex].exercises[eIndex].name = newName
-            saveRoutines()
+        editDay(day.id, in: routine.id) { day in
+            if let index = day.exercises.firstIndex(where: { $0.id == exercise.id }) {
+                day.exercises[index].name = newName
+            }
         }
     }
-    
+
+    func moveExercise(in routine: Routine, day: WorkoutDay, from: Int, to: Int) {
+        editDay(day.id, in: routine.id) { day in
+            guard from != to, from >= 0, to >= 0, from < day.exercises.count, to <= day.exercises.count else { return }
+            let item = day.exercises.remove(at: from)
+            day.exercises.insert(item, at: min(to, day.exercises.count))
+        }
+    }
+
     func calculate1RM(weight: Double, reps: Int) -> Double {
         if reps == 0 { return 0 }
         if reps == 1 { return weight }
@@ -408,26 +425,17 @@ class FitoraViewModel: ObservableObject {
     // MARK: - History & Stats
     func startWorkout(routine: Routine, day: WorkoutDay) {
         isWorkoutInProgress = true
-        activeRoutineId = routine.id
+        workoutRoutineId = routine.id
         activeWorkoutRoutineName = routine.name
         lastPRRecords = [] // PRs belong to the previous workout's summary
+        // Starting a routine makes it the active routine on Home, and that choice
+        // is saved, so it is still shown after a relaunch (L4).
+        setActiveRoutine(routine)
 
-        // Create a fresh copy of the day with all exercises unchecked
-        var freshDay = day
-        for i in 0..<freshDay.exercises.count {
-            freshDay.exercises[i].isCompleted = false
-        }
-        activeDay = freshDay
-
-        // finishWorkout() reads completion from the routine's day (C1), so clear its
-        // checkmarks too: a stale check left by a lost session must not be logged.
-        if let rIndex = routines.firstIndex(where: { $0.id == routine.id }),
-           let dIndex = routines[rIndex].days.firstIndex(where: { $0.id == day.id }) {
-            for eIndex in routines[rIndex].days[dIndex].exercises.indices {
-                routines[rIndex].days[dIndex].exercises[eIndex].isCompleted = false
-            }
-            saveRoutines()
-        }
+        // The session starts as a copy of the template's current day (its values
+        // are last session's, which pre-fills the fields), with nothing checked.
+        let template = routines.first(where: { $0.id == routine.id })?.days.first(where: { $0.id == day.id }) ?? day
+        activeDay = Self.clearingCompletion(template)
 
         workoutStartTime = Date()
         elapsedTime = 0
@@ -443,27 +451,36 @@ class FitoraViewModel: ObservableObject {
     }
     
     func toggleExerciseCompletion(exerciseId: UUID) {
-        guard let activeDay = activeDay else { return }
-        if let index = activeDay.exercises.firstIndex(where: { $0.id == exerciseId }) {
-            self.activeDay?.exercises[index].isCompleted.toggle()
-            saveActiveWorkout()
+        guard let index = activeDay?.exercises.firstIndex(where: { $0.id == exerciseId }) else { return }
+        activeDay?.exercises[index].isCompleted.toggle()
+        saveActiveWorkout()
+    }
+
+    func setExerciseCompleted(exerciseId: UUID, _ isCompleted: Bool) {
+        guard let index = activeDay?.exercises.firstIndex(where: { $0.id == exerciseId }) else { return }
+        activeDay?.exercises[index].isCompleted = isCompleted
+        saveActiveWorkout()
+    }
+
+    /// `day` with every exercise and set unchecked.
+    private static func clearingCompletion(_ day: WorkoutDay) -> WorkoutDay {
+        var day = day
+        for e in day.exercises.indices {
+            day.exercises[e].isCompleted = false
+            for s in day.exercises[e].sets.indices {
+                day.exercises[e].sets[s].isCompleted = false
+            }
         }
+        return day
     }
     
     func finishWorkout() {
-        guard let session = activeDay,
-              let routineName = activeRoutine?.name ?? activeWorkoutRoutineName else {
+        let routineIndex = routines.firstIndex(where: { $0.id == workoutRoutineId })
+        guard let day = activeDay,
+              let routineName = routineIndex.map({ routines[$0].name }) ?? activeWorkoutRoutineName else {
             resetWorkoutState()
             return
         }
-
-        // The workout screen edits the routine's day, so that is where the values
-        // entered during this workout (and any exercises added mid-workout) live.
-        // `activeDay` is only a snapshot from when the workout started (issue C1),
-        // except when the routine was deleted mid-workout: then it holds the day's
-        // last values (see preserveActiveWorkout). Stage 2 replaces this with a
-        // dedicated workout-session model.
-        let day = activeRoutine?.days.first(where: { $0.id == session.id }) ?? session
 
         // Filter only completed exercises
         let completedExercises = day.exercises.filter { $0.isCompleted }
@@ -518,33 +535,21 @@ class FitoraViewModel: ObservableObject {
         // seconds, which deleted a real workout (M3).
         workoutHistory.append(completed)
         saveHistory()
-        
+
+        // The session becomes the routine's plan for next time: its values pre-fill
+        // the next workout, and exercises added, removed or reordered stick.
+        if let rIndex = routineIndex,
+           let dIndex = routines[rIndex].days.firstIndex(where: { $0.id == day.id }) {
+            routines[rIndex].days[dIndex] = Self.clearingCompletion(day)
+            saveRoutines()
+        }
+
         lastCompletedWorkout = completed
         showWorkoutSummary = true
-
-        // v30: clear all checklist state so next workout starts with no checked items
-        resetAllChecklists()
 
         resetWorkoutState()
     }
 
-    /// v30: Clear all `isCompleted` flags on exercises and sets across all routines
-    func resetAllChecklists() {
-        for rIndex in routines.indices {
-            for dIndex in routines[rIndex].days.indices {
-                for eIndex in routines[rIndex].days[dIndex].exercises.indices {
-                    // clear exercise-level completion
-                    routines[rIndex].days[dIndex].exercises[eIndex].isCompleted = false
-                    // clear per-set completion flags
-                    for sIndex in routines[rIndex].days[dIndex].exercises[eIndex].sets.indices {
-                        routines[rIndex].days[dIndex].exercises[eIndex].sets[sIndex].isCompleted = false
-                    }
-                }
-            }
-        }
-        saveRoutines()
-    }
-    
     func cancelWorkout() {
         resetWorkoutState()
     }
@@ -557,6 +562,7 @@ class FitoraViewModel: ObservableObject {
         activeDay = nil
         elapsedTime = 0
         isViewingActiveWorkout = false
+        workoutRoutineId = nil
         activeWorkoutRoutineName = nil
         // lastPRRecords is deliberately NOT cleared here: finishWorkout() calls this
         // right after detecting PRs, and the summary sheet reads them afterward (H1).
@@ -730,16 +736,17 @@ class FitoraViewModel: ObservableObject {
 
     func saveActiveWorkout() {
         guard isWorkoutInProgress,
-              let routine = activeRoutine,
+              let routineId = workoutRoutineId,
               let day = activeDay,
               let startTime = workoutStartTime else {
             return
         }
         let session = ActiveWorkoutSession(
-            routineId: routine.id,
+            routineId: routineId,
             dayId: day.id,
             startTime: startTime,
-            activeDay: day
+            activeDay: day,
+            routineName: activeWorkoutRoutineName
         )
         store.save(session, to: StoreFile.activeWorkout)
     }
@@ -753,16 +760,19 @@ class FitoraViewModel: ObservableObject {
             return
         }
 
-        // Find the routine
-        guard let routine = routines.first(where: { $0.id == session.routineId }) else {
+        // The session holds everything needed to finish the workout, so it is kept
+        // even if its routine was deleted (M1). Sessions saved by v1.2 have no
+        // routine name; those still need their routine.
+        let routine = routines.first(where: { $0.id == session.routineId })
+        guard let routineName = routine?.name ?? session.routineName else {
             clearActiveWorkout()
             return
         }
 
         // Restore workout state
         isWorkoutInProgress = true
-        activeRoutineId = routine.id
-        activeWorkoutRoutineName = routine.name
+        workoutRoutineId = session.routineId
+        activeWorkoutRoutineName = routineName
         activeDay = session.activeDay
         workoutStartTime = session.startTime
         elapsedTime = Date().timeIntervalSince(session.startTime)
@@ -833,18 +843,6 @@ class FitoraViewModel: ObservableObject {
         let item = routines.remove(at: from)
         let insertIndex = to > routines.count ? routines.count : to
         routines.insert(item, at: insertIndex)
-        saveRoutines()
-    }
-
-    func moveExercise(in routine: Routine, day: WorkoutDay, from: Int, to: Int) {
-        guard let rIndex = routines.firstIndex(where: { $0.id == routine.id }),
-              let dIndex = routines[rIndex].days.firstIndex(where: { $0.id == day.id }) else { return }
-        var exercises = routines[rIndex].days[dIndex].exercises
-        guard from != to, from >= 0, to >= 0, from < exercises.count, to <= exercises.count else { return }
-        let item = exercises.remove(at: from)
-        let insertIndex = to > exercises.count ? exercises.count : to
-        exercises.insert(item, at: insertIndex)
-        routines[rIndex].days[dIndex].exercises = exercises
         saveRoutines()
     }
 

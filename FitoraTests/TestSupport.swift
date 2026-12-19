@@ -73,17 +73,23 @@ class FitoraTestCase: XCTestCase {
     }
 
     /// Runs one workout the way the UI does: start, set the first set's weight,
-    /// tick the exercise off, finish.
+    /// check the exercise off, finish.
     func performWorkout(in viewModel: FitoraViewModel, routine: Routine, day: WorkoutDay,
                         exercise: Exercise, weight: Double) {
         viewModel.startWorkout(routine: routine, day: day)
-        var edited = viewModel.routines.first { $0.id == routine.id }!
-            .days.first { $0.id == day.id }!
-            .exercises.first { $0.id == exercise.id }!
-        edited.sets[0].weight = weight
-        edited.isCompleted = true
-        viewModel.updateExercise(edited, in: day, of: routine)
-        viewModel.toggleExerciseCompletion(exerciseId: exercise.id)
+        setWeight(weight, of: exercise, in: viewModel, day: day, routine: routine)
+        viewModel.setExerciseCompleted(exerciseId: exercise.id, true)
         viewModel.finishWorkout()
+    }
+
+    /// Edits the first set's weight the way the workout screen does: it reads the
+    /// exercise from the day it shows (the session during a workout) and writes it back.
+    func setWeight(_ weight: Double, of exercise: Exercise, in viewModel: FitoraViewModel,
+                   day: WorkoutDay, routine: Routine) {
+        let shownDay = viewModel.isWorkoutDay(day.id) ? viewModel.activeDay! : viewModel.routines
+            .first { $0.id == routine.id }!.days.first { $0.id == day.id }!
+        var edited = shownDay.exercises.first { $0.id == exercise.id }!
+        edited.sets[0].weight = weight
+        viewModel.updateExercise(edited, in: day, of: routine)
     }
 }

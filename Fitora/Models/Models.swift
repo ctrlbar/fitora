@@ -53,23 +53,22 @@ struct Exercise: Identifiable, Codable, Hashable {
     var target: String?
     var notes: String = ""
     var sets: [WorkoutSet] = []
-    var isExpanded: Bool = false // Default to false for V5
     var imagePaths: [String] = [] // New field for ExerciseDB integration
     var isCompleted: Bool = false
     var isTimeBased: Bool = false
     
     enum CodingKeys: String, CodingKey {
-        case id, name, category, target, notes, sets, isExpanded, imagePaths, isCompleted, isTimeBased
+        // `isExpanded` was saved by v1.2; it is now view state and ignored when decoding.
+        case id, name, category, target, notes, sets, imagePaths, isCompleted, isTimeBased
     }
     
-    init(id: UUID = UUID(), name: String, category: String, target: String? = nil, notes: String = "", sets: [WorkoutSet] = [], isExpanded: Bool = false, imagePaths: [String] = [], isTimeBased: Bool = false) {
+    init(id: UUID = UUID(), name: String, category: String, target: String? = nil, notes: String = "", sets: [WorkoutSet] = [], imagePaths: [String] = [], isTimeBased: Bool = false) {
         self.id = id
         self.name = name
         self.category = category
         self.target = target
         self.notes = notes
         self.sets = sets
-        self.isExpanded = isExpanded
         self.imagePaths = imagePaths
         self.isTimeBased = isTimeBased
     }
@@ -110,11 +109,16 @@ struct PRRecord: Identifiable, Hashable {
     }
 }
 
+/// The saved state of a workout in progress, for restoring it after the app is
+/// killed. `activeDay` is the session: the only copy edited during the workout.
 struct ActiveWorkoutSession: Codable {
     var routineId: UUID
     var dayId: UUID
     var startTime: Date
     var activeDay: WorkoutDay
+    /// Lets a workout be finished even if its routine was deleted. Nil in sessions
+    /// saved by v1.2.
+    var routineName: String? = nil
 }
 
 struct BodyStatLog: Identifiable, Codable, Hashable {

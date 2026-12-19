@@ -21,8 +21,11 @@ struct RoutineDetailView: View {
         viewModel.routines.first(where: { $0.id == routineID })
     }
     
+    /// The day shown. During its workout this is the session, the only copy that
+    /// workout edits; otherwise it's the routine template's day.
     private var day: WorkoutDay? {
-        routine?.days.first(where: { $0.id == dayID })
+        if viewModel.isWorkoutDay(dayID) { return viewModel.activeDay }
+        return routine?.days.first(where: { $0.id == dayID })
     }
     
     var body: some View {
@@ -89,14 +92,6 @@ struct RoutineDetailView: View {
         .onAppear {
             if viewModel.isWorkoutInProgress && viewModel.activeDay?.id == dayID {
                 viewModel.isViewingActiveWorkout = true
-            }
-
-            // Collapse all exercises when view appears
-            if let routineIndex = viewModel.routines.firstIndex(where: { $0.id == routineID }),
-               let dayIndex = viewModel.routines[routineIndex].days.firstIndex(where: { $0.id == dayID }) {
-                for exerciseIndex in viewModel.routines[routineIndex].days[dayIndex].exercises.indices {
-                    viewModel.routines[routineIndex].days[dayIndex].exercises[exerciseIndex].isExpanded = false
-                }
             }
 
             // Advance tutorial when user enters the workout detail view (finding the day)
@@ -254,7 +249,7 @@ struct RoutineDetailView: View {
                 // Handled by binding set
             },
             onDelete: {
-                viewModel.deleteExercise(at: IndexSet(integer: index), from: day, in: routine)
+                viewModel.deleteExercise(day.exercises[index], from: day, in: routine)
             },
             onRename: {
                 newName = day.exercises[index].name
@@ -512,12 +507,18 @@ struct ExerciseCard: View {
     var onDelete: () -> Void
     var onRename: () -> Void
     @State private var showingGallery = false
-    
+    /// View-only state: whether the sets are shown. Starts collapsed each time the
+    /// screen appears. (It used to be stored in the saved `Exercise`, issue M4.)
+    @State private var isExpanded = false
+
+    /// Whether this card belongs to the workout in progress (only then can it be checked off).
+    private var isInWorkout: Bool { viewModel.isWorkoutDay(day.id) }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             headerButton()
             
-            if exercise.isExpanded {
+            if isExpanded {
                 expandedContent()
             }
         }
@@ -531,9 +532,9 @@ struct ExerciseCard: View {
     
     @ViewBuilder
     private func headerButton() -> some View {
-        Button(action: { withAnimation(.spring(response: 0.4, dampingFraction: 0.8)) { exercise.isExpanded.toggle() } }) {
+        Button(action: { withAnimation(.spring(response: 0.4, dampingFraction: 0.8)) { isExpanded.toggle() } }) {
             HStack(spacing: 12) {
-                if viewModel.isWorkoutInProgress {
+                if isInWorkout {
                     completionCheckbox()
                 }
                 
@@ -557,7 +558,6 @@ struct ExerciseCard: View {
         Button(action: {
             withAnimation {
                 viewModel.toggleExerciseCompletion(exerciseId: exercise.id)
-                exercise.isCompleted.toggle()
             }
         }) {
             Image(systemName: exercise.isCompleted ? "checkmark.circle.fill" : "circle")
@@ -601,7 +601,7 @@ struct ExerciseCard: View {
             Text(exercise.name)
                 .font(.system(.title3, design: .rounded).bold())
                 .foregroundColor(.primary)
-                .lineLimit(exercise.isExpanded ? nil : 1)
+                .lineLimit(isExpanded ? nil : 1)
                 .minimumScaleFactor(0.8)
                 .fixedSize(horizontal: false, vertical: true)
             
@@ -639,7 +639,7 @@ struct ExerciseCard: View {
         Image(systemName: "chevron.right")
             .font(.system(size: 14, weight: .bold))
             .foregroundColor(.secondary.opacity(0.5))
-            .rotationEffect(.degrees(exercise.isExpanded ? 90 : 0))
+            .rotationEffect(.degrees(isExpanded ? 90 : 0))
     }
     
     @ViewBuilder
@@ -650,7 +650,7 @@ struct ExerciseCard: View {
             VStack(spacing: 16) {
                 setsList()
                 
-                if viewModel.isWorkoutInProgress && !exercise.isCompleted {
+                if isInWorkout && !exercise.isCompleted {
                     finishExerciseButton()
                 }
                 
@@ -694,8 +694,7 @@ struct ExerciseCard: View {
     private func finishExerciseButton() -> some View {
         Button(action: {
             withAnimation {
-                viewModel.toggleExerciseCompletion(exerciseId: exercise.id)
-                exercise.isCompleted = true
+                viewModel.setExerciseCompleted(exerciseId: exercise.id, true)
             }
         }) {
             HStack {

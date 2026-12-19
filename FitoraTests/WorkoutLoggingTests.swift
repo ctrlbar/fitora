@@ -5,8 +5,9 @@ import XCTest
 /// record what the user entered during that workout.
 ///
 /// These tests describe behavior ("history matches what was entered"), not how
-/// `FitoraViewModel` stores the in-progress workout, so they should keep passing
-/// when the session model is redesigned in Stage 2.
+/// `FitoraViewModel` stores the in-progress workout. They carried over the
+/// Stage 2 session redesign; only the way they check exercises off changed, to
+/// match the screen's single completion path.
 final class WorkoutLoggingTests: FitoraTestCase {
 
     func testFinishedWorkoutRecordsWeightEnteredDuringWorkout() async throws {
@@ -25,24 +26,29 @@ final class WorkoutLoggingTests: FitoraTestCase {
         let (routine, day, squat) = makeRoutineWithSquat(in: viewModel, weight: 100)
 
         viewModel.startWorkout(routine: routine, day: day)
-
-        // Complete the planned exercise.
-        var completedSquat = squat
-        completedSquat.isCompleted = true
-        viewModel.updateExercise(completedSquat, in: day, of: routine)
-        viewModel.toggleExerciseCompletion(exerciseId: squat.id)
+        viewModel.setExerciseCompleted(exerciseId: squat.id, true)
 
         // Add a new exercise mid-workout (what AddExerciseView does), then complete it.
-        var lunge = Exercise(name: "Lunge", category: "Strength",
+        let lunge = Exercise(name: "Lunge", category: "Strength",
                              sets: [WorkoutSet(reps: 10, weight: 20, type: .working)])
         viewModel.addExercise(to: day, in: routine, exercise: lunge)
-        lunge.isCompleted = true
-        viewModel.updateExercise(lunge, in: day, of: routine)
         viewModel.toggleExerciseCompletion(exerciseId: lunge.id)
 
         viewModel.finishWorkout()
 
         let loggedNames = viewModel.workoutHistory.last?.exercises.map(\.name) ?? []
         XCTAssertEqual(loggedNames, ["Squat", "Lunge"])
+    }
+
+    func testUncheckedExercisesAreNotLogged() async throws {
+        let viewModel = try await makeLoadedViewModel()
+        let (routine, day, squat) = makeRoutineWithSquat(in: viewModel, weight: 100)
+
+        viewModel.startWorkout(routine: routine, day: day)
+        viewModel.toggleExerciseCompletion(exerciseId: squat.id)
+        viewModel.toggleExerciseCompletion(exerciseId: squat.id) // unchecked again
+        viewModel.finishWorkout()
+
+        XCTAssertEqual(viewModel.workoutHistory.last?.exercises, [])
     }
 }

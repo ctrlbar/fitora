@@ -38,7 +38,7 @@ struct AddExerciseView: View {
                         Section(header: Text("Built-ins")) {
                             Button(action: {
                                 if let day = day, let routine = routine {
-                                    let newExercise = Exercise(name: "Cardio", category: "Cardio", target: nil, isExpanded: true, imagePaths: [], isTimeBased: true)
+                                    let newExercise = Exercise(name: "Cardio", category: "Cardio", target: nil, imagePaths: [], isTimeBased: true)
                                     viewModel.addExercise(to: day, in: routine, exercise: newExercise)
                                     onAdd()
                                     isPresented = false
@@ -69,7 +69,6 @@ struct AddExerciseView: View {
                                                 target: custom.target,
                                                 notes: custom.notes,
                                                 sets: custom.sets,
-                                                isExpanded: true,
                                                 imagePaths: custom.imagePaths
                                             )
                                             viewModel.addExercise(to: day, in: routine, exercise: newExercise)
@@ -103,7 +102,6 @@ struct AddExerciseView: View {
                                             name: exercise.name,
                                             category: exercise.category,
                                             target: exercise.primaryMuscles.first,
-                                            isExpanded: true,
                                             imagePaths: exercise.images
                                         )
                                         viewModel.addExercise(to: day, in: routine, exercise: newExercise)
