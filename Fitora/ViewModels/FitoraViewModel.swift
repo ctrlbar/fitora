@@ -1,7 +1,6 @@
 import SwiftUI
 import Combine
 import UserNotifications
-import os
 
 class FitoraViewModel: ObservableObject {
     @Published var routines: [Routine] = []
@@ -40,16 +39,14 @@ class FitoraViewModel: ObservableObject {
     private var workoutTimer: Timer?
     private var cancellables = Set<AnyCancellable>()
 
-    /// Where all app data is stored. The app uses `.standard`; tests pass a
-    /// throwaway suite so they never touch real data or each other.
-    private let defaults: UserDefaults
+    /// Where all app data is stored. The app uses Application Support/Fitora;
+    /// tests pass a store in a temporary folder.
+    private let store: FileStore
+    /// Where v1.2 kept its data. Read once, to import it into `store`.
+    private let legacyDefaults: UserDefaults
+    /// Small app-wide values (active routine, sample version), saved as one file.
+    private var appState = AppState()
 
-    private let routinesKey = "saved_routines"
-    private let historyKey = "workout_history"
-    private let profileKey = "user_profile"
-    private let customExercisesKey = "custom_exercises"
-    private let activeRoutineKey = "active_routine_id"
-    private let activeWorkoutSessionKey = "active_workout_session"
     
     var weightUnit: String {
         userProfile.unitSystem == .imperial ? "lbs" : "kg"
@@ -183,8 +180,9 @@ class FitoraViewModel: ObservableObject {
         UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ["restTimer"])
     }
 
-    init(defaults: UserDefaults = .standard) {
-        self.defaults = defaults
+    init(store: FileStore = .appDefault(), legacyDefaults: UserDefaults = .standard) {
+        self.store = store
+        self.legacyDefaults = legacyDefaults
         loadData()
         setupAppLifecycleObservers()
     }
@@ -239,7 +237,7 @@ class FitoraViewModel: ObservableObject {
     /// sample version changed, or the stored samples don't match the bundled
     /// IDs (missing, added, or saved by a version that used random IDs).
     private func storedSamplesNeedRefresh() -> Bool {
-        if defaults.integer(forKey: "sampleProgramsVersion") < Self.currentSampleVersion {
+        if appState.sampleProgramsVersion < Self.currentSampleVersion {
             return true
         }
         let storedIDs = routines.filter { !$0.isCustom }.map(\.id)
@@ -249,11 +247,8 @@ class FitoraViewModel: ObservableObject {
     // MARK: - Active Routine
     func setActiveRoutine(_ routine: Routine?) {
         activeRoutineId = routine?.id
-        if let id = routine?.id {
-            self.defaults.set(id.uuidString, forKey: activeRoutineKey)
-        } else {
-            self.defaults.removeObject(forKey: activeRoutineKey)
-        }
+        appState.activeRoutineId = routine?.id
+        saveAppState()
     }
     
     // MARK: - Onboarding
@@ -294,7 +289,7 @@ class FitoraViewModel: ObservableObject {
     }
 
     private func saveCustomExercises() {
-        persist(customExercises, forKey: customExercisesKey)
+        store.save(customExercises, to: StoreFile.customExercises)
     }
     
     func copyRoutine(_ routine: Routine) {
@@ -717,54 +712,20 @@ class FitoraViewModel: ObservableObject {
     
     // MARK: - Persistence
 
-    private static let logger = Logger(subsystem: "Fitora", category: "Persistence")
-
-    /// Encodes `value` and stores it under `key`, synchronously, on the main actor.
-    ///
-    /// Saves used to be dispatched to a concurrent background queue, so two quick
-    /// saves could finish in either order and an older snapshot could win, and a
-    /// save could still be pending when the app was killed (C3). The data is small,
-    /// so encoding on the main actor is cheap. Once `set` returns, UserDefaults
-    /// owns the value and persists it even if the app is killed right afterward.
-    private func persist<T: Encodable>(_ value: T, forKey key: String) {
-        do {
-            defaults.set(try JSONEncoder().encode(value), forKey: key)
-        } catch {
-            Self.logger.error("Failed to encode \(key, privacy: .public): \(String(describing: error), privacy: .public)")
-        }
-    }
-
-    /// Decodes the value stored under `key`, or returns nil if nothing is stored.
-    ///
-    /// If data exists but can't be decoded (for example after an incompatible
-    /// model change), the raw bytes are copied to `<key>.unreadable-backup` before
-    /// returning nil. Callers then start from empty data, and their next save
-    /// replaces the original, but the backup keeps a recoverable copy (C2).
-    private func loadStored<T: Decodable>(_ type: T.Type, forKey key: String) -> T? {
-        guard let data = defaults.data(forKey: key) else { return nil }
-        do {
-            return try JSONDecoder().decode(T.self, from: data)
-        } catch {
-            Self.logger.error("Stored \(key, privacy: .public) could not be decoded; backing it up. \(String(describing: error), privacy: .public)")
-            let backupKey = key + ".unreadable-backup"
-            // Keep the first unreadable copy; a later failure must not replace it.
-            if defaults.data(forKey: backupKey) == nil {
-                defaults.set(data, forKey: backupKey)
-            }
-            return nil
-        }
-    }
-
     private func saveRoutines() {
-        persist(routines, forKey: routinesKey)
+        store.save(routines, to: StoreFile.routines)
     }
 
     private func saveHistory() {
-        persist(workoutHistory, forKey: historyKey)
+        store.save(workoutHistory, to: StoreFile.history)
     }
 
     private func saveProfile() {
-        persist(userProfile, forKey: profileKey)
+        store.save(userProfile, to: StoreFile.profile)
+    }
+
+    private func saveAppState() {
+        store.save(appState, to: StoreFile.appState)
     }
 
     func saveActiveWorkout() {
@@ -780,15 +741,15 @@ class FitoraViewModel: ObservableObject {
             startTime: startTime,
             activeDay: day
         )
-        persist(session, forKey: activeWorkoutSessionKey)
+        store.save(session, to: StoreFile.activeWorkout)
     }
 
     private func clearActiveWorkout() {
-        self.defaults.removeObject(forKey: activeWorkoutSessionKey)
+        store.remove(StoreFile.activeWorkout)
     }
 
     private func restoreActiveWorkout() {
-        guard let session = loadStored(ActiveWorkoutSession.self, forKey: activeWorkoutSessionKey) else {
+        guard let session = store.load(ActiveWorkoutSession.self, from: StoreFile.activeWorkout) else {
             return
         }
 
@@ -820,9 +781,13 @@ class FitoraViewModel: ObservableObject {
         // observe `isDataLoaded` flipping to true. Decoding happens on the main
         // actor: the data is small, and the models are main-actor isolated.
         DispatchQueue.main.async {
-            let decodedRoutines = self.loadStored([Routine].self, forKey: self.routinesKey) ?? []
-            let decodedHistory = self.loadStored([CompletedWorkout].self, forKey: self.historyKey) ?? []
-            let decodedProfile = self.loadStored(UserProfile.self, forKey: self.profileKey)
+            // One-time move of v1.2 data out of UserDefaults (no-op afterward).
+            LegacyUserDefaultsImporter(defaults: self.legacyDefaults, store: self.store).importIfNeeded()
+
+            self.appState = self.store.load(AppState.self, from: StoreFile.appState) ?? AppState()
+            let decodedRoutines = self.store.load([Routine].self, from: StoreFile.routines) ?? []
+            let decodedHistory = self.store.load([CompletedWorkout].self, from: StoreFile.history) ?? []
+            let decodedProfile = self.store.load(UserProfile.self, from: StoreFile.profile)
 
             self.routines = decodedRoutines
 
@@ -832,7 +797,8 @@ class FitoraViewModel: ObservableObject {
             var remappedSampleIDs: [UUID: UUID] = [:]
             if self.storedSamplesNeedRefresh() {
                 remappedSampleIDs = self.replaceSampleRoutinesWithBundled()
-                self.defaults.set(Self.currentSampleVersion, forKey: "sampleProgramsVersion")
+                self.appState.sampleProgramsVersion = Self.currentSampleVersion
+                self.saveAppState()
                 self.saveRoutines()
             }
 
@@ -840,13 +806,14 @@ class FitoraViewModel: ObservableObject {
             if let profile = decodedProfile {
                 self.userProfile = profile
             }
-            let decodedCustom = self.loadStored([Exercise].self, forKey: self.customExercisesKey) ?? []
+            let decodedCustom = self.store.load([Exercise].self, from: StoreFile.customExercises) ?? []
             self.customExercises = decodedCustom
             // Restore active routine selection
-            if let activeID = self.defaults.string(forKey: self.activeRoutineKey), let uuid = UUID(uuidString: activeID) {
+            if let uuid = self.appState.activeRoutineId {
                 if let newID = remappedSampleIDs[uuid] {
                     // The active routine was a sample that was just replaced.
-                    self.defaults.set(newID.uuidString, forKey: self.activeRoutineKey)
+                    self.appState.activeRoutineId = newID
+                    self.saveAppState()
                     self.activeRoutineId = newID
                 } else {
                     self.activeRoutineId = uuid

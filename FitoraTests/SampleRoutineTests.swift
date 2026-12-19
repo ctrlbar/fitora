@@ -52,9 +52,9 @@ final class SampleRoutineTests: FitoraTestCase {
         for index in legacySamples.indices { legacySamples[index].id = UUID() }
         let legacyActive = legacySamples[1]
         let custom = Routine(name: "Mine", days: [], isCustom: true)
-        defaults.set(try JSONEncoder().encode(legacySamples + [custom]), forKey: "saved_routines")
-        defaults.set(71, forKey: "sampleProgramsVersion")
-        defaults.set(legacyActive.id.uuidString, forKey: "active_routine_id")
+        legacyDefaults.set(try JSONEncoder().encode(legacySamples + [custom]), forKey: "saved_routines")
+        legacyDefaults.set(71, forKey: "sampleProgramsVersion")
+        legacyDefaults.set(legacyActive.id.uuidString, forKey: "active_routine_id")
 
         let viewModel = try await makeLoadedViewModel()
 
@@ -62,16 +62,16 @@ final class SampleRoutineTests: FitoraTestCase {
                        ExerciseData.sampleRoutines.map(\.id))
         XCTAssertTrue(viewModel.routines.contains(custom))
         XCTAssertEqual(viewModel.activeRoutine?.name, legacyActive.name)
-        XCTAssertEqual(defaults.string(forKey: "active_routine_id"),
-                       viewModel.activeRoutine?.id.uuidString,
+        XCTAssertEqual(store.load(AppState.self, from: StoreFile.appState)?.activeRoutineId,
+                       viewModel.activeRoutine?.id,
                        "The remapped active routine must be saved too")
     }
 
     func testNotesOnUpToDateSamplesAreNotWipedOnLaunch() async throws {
         var samples = ExerciseData.sampleRoutines
         samples[0].days[0].exercises[0].sets[0].notes = "felt strong"
-        defaults.set(try JSONEncoder().encode(samples), forKey: "saved_routines")
-        defaults.set(71, forKey: "sampleProgramsVersion")
+        legacyDefaults.set(try JSONEncoder().encode(samples), forKey: "saved_routines")
+        legacyDefaults.set(71, forKey: "sampleProgramsVersion")
 
         let viewModel = try await makeLoadedViewModel()
 

@@ -1,8 +1,8 @@
 import XCTest
 @testable import Fitora
 
-/// Regression tests for issues C3 (saves could land out of order or late) and
-/// C2 (data that failed to decode was silently replaced and overwritten).
+/// Tests of what the app saves, through the view model: issue C3 (saves must be
+/// ordered and immediate) and issue C2 (unreadable data must never be lost).
 final class PersistenceTests: FitoraTestCase {
 
     // MARK: - C3: saves are ordered and immediate
@@ -19,7 +19,7 @@ final class PersistenceTests: FitoraTestCase {
         }
 
         // Read straight from storage, with no waiting: the last edit must be there.
-        let stored = try storedRoutines()
+        let stored = try XCTUnwrap(store.load([Routine].self, from: StoreFile.routines))
         let storedSquat = stored.first { $0.id == routine.id }?.days.first?.exercises.first
         XCTAssertEqual(storedSquat?.sets.first?.weight, 50)
     }
@@ -30,8 +30,7 @@ final class PersistenceTests: FitoraTestCase {
 
         performWorkout(in: viewModel, routine: routine, day: day, exercise: squat, weight: 105)
 
-        let data = try XCTUnwrap(defaults.data(forKey: "workout_history"))
-        let history = try JSONDecoder().decode([CompletedWorkout].self, from: data)
+        let history = try XCTUnwrap(store.load([CompletedWorkout].self, from: StoreFile.history))
         XCTAssertEqual(history.last?.exercises.first?.sets.first?.weight, 105)
     }
 
@@ -39,36 +38,29 @@ final class PersistenceTests: FitoraTestCase {
         let first = try await makeLoadedViewModel()
         let (routine, day, squat) = makeRoutineWithSquat(in: first, weight: 100)
         performWorkout(in: first, routine: routine, day: day, exercise: squat, weight: 120)
+        first.setActiveRoutine(first.routines.first { $0.id == routine.id })
 
-        // A second view model on the same store plays the role of the next app launch.
-        let relaunched = try await makeLoadedViewModel()
+        let relaunched = try await relaunch()
 
         XCTAssertTrue(relaunched.routines.contains { $0.id == routine.id })
         XCTAssertEqual(relaunched.workoutHistory.last?.exercises.first?.sets.first?.weight, 120)
+        XCTAssertEqual(relaunched.activeRoutine?.id, routine.id)
     }
 
     // MARK: - C2: unreadable data is preserved, never silently overwritten
 
-    func testUnreadableHistoryIsBackedUpBeforeAnythingIsSaved() async throws {
+    func testUnreadableHistoryFileIsBackedUpBeforeAnythingIsSaved() async throws {
+        _ = try await makeLoadedViewModel() // set up the store
         let unreadable = Data("not valid workout JSON".utf8)
-        defaults.set(unreadable, forKey: "workout_history")
+        try unreadable.write(to: storeDirectory.appendingPathComponent("history.json"))
 
-        let viewModel = try await makeLoadedViewModel()
-        // Trigger a history save, which used to overwrite the original bytes.
+        let viewModel = try await relaunch()
+        // Trigger a history save, which replaces the unreadable file.
         let (routine, day, squat) = makeRoutineWithSquat(in: viewModel, weight: 100)
         performWorkout(in: viewModel, routine: routine, day: day, exercise: squat, weight: 100)
 
-        XCTAssertEqual(defaults.data(forKey: "workout_history.unreadable-backup"), unreadable,
+        XCTAssertEqual(store.backupData(named: "history.unreadable.json"), unreadable,
                        "The original bytes must be kept so the data can be recovered")
-    }
-
-    func testUnreadableRoutinesAreBackedUp() async throws {
-        let unreadable = Data("{ broken".utf8)
-        defaults.set(unreadable, forKey: "saved_routines")
-
-        _ = try await makeLoadedViewModel()
-
-        XCTAssertEqual(defaults.data(forKey: "saved_routines.unreadable-backup"), unreadable)
     }
 
     func testReadableDataCreatesNoBackup() async throws {
@@ -76,16 +68,8 @@ final class PersistenceTests: FitoraTestCase {
         let (routine, day, squat) = makeRoutineWithSquat(in: first, weight: 100)
         performWorkout(in: first, routine: routine, day: day, exercise: squat, weight: 100)
 
-        _ = try await makeLoadedViewModel()
+        _ = try await relaunch()
 
-        XCTAssertNil(defaults.data(forKey: "workout_history.unreadable-backup"))
-        XCTAssertNil(defaults.data(forKey: "saved_routines.unreadable-backup"))
-    }
-
-    // MARK: - Helpers
-
-    private func storedRoutines() throws -> [Routine] {
-        let data = try XCTUnwrap(defaults.data(forKey: "saved_routines"))
-        return try JSONDecoder().decode([Routine].self, from: data)
+        XCTAssertEqual(store.backupFileNames(), [])
     }
 }

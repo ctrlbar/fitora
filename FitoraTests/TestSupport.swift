@@ -4,23 +4,33 @@ import XCTest
 
 /// Base class for tests that need a `FitoraViewModel`.
 ///
-/// Each test gets its own randomly named `UserDefaults` suite, so tests never
-/// share state with each other or with the app's real data.
+/// Each test gets its own store in a temporary folder and its own empty
+/// UserDefaults suite (where v1.2 kept its data), so tests never share state
+/// with each other or with the app's real data.
 @MainActor
 class FitoraTestCase: XCTestCase {
 
+    private(set) var storeDirectory: URL!
+    private(set) var store: FileStore!
     private(set) var suiteName: String!
-    private(set) var defaults: UserDefaults!
+    /// The legacy (v1.2) storage. Tests put old-format data here to test the import.
+    private(set) var legacyDefaults: UserDefaults!
 
     override func setUp() {
         super.setUp()
+        storeDirectory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("FitoraTests-\(UUID().uuidString)", isDirectory: true)
+        store = FileStore(directory: storeDirectory)
         suiteName = "FitoraTests.\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: suiteName)
+        legacyDefaults = UserDefaults(suiteName: suiteName)
     }
 
     override func tearDown() {
-        defaults.removePersistentDomain(forName: suiteName)
-        defaults = nil
+        try? FileManager.default.removeItem(at: storeDirectory)
+        legacyDefaults.removePersistentDomain(forName: suiteName)
+        store = nil
+        storeDirectory = nil
+        legacyDefaults = nil
         suiteName = nil
         super.tearDown()
     }
@@ -28,9 +38,14 @@ class FitoraTestCase: XCTestCase {
     /// Creates a view model on the test's private store and waits for its
     /// asynchronous initial load, so the load can't overwrite test setup later.
     func makeLoadedViewModel() async throws -> FitoraViewModel {
-        let viewModel = FitoraViewModel(defaults: defaults)
+        let viewModel = FitoraViewModel(store: store, legacyDefaults: legacyDefaults)
         try await waitUntilLoaded(viewModel)
         return viewModel
+    }
+
+    /// A second view model on the same store and legacy defaults: the next app launch.
+    func relaunch() async throws -> FitoraViewModel {
+        try await makeLoadedViewModel()
     }
 
     func waitUntilLoaded(_ viewModel: FitoraViewModel) async throws {
