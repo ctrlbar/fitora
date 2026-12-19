@@ -23,26 +23,26 @@ Each issue keeps its ID even if its priority changes, so references stay valid.
 | ID | Priority | Status | Issue |
 |---|---|---|---|
 | C1 | Critical | **Fixed** (Stage 1) | A logged workout records the values from when it started, not what the user entered |
-| C2 | Critical | Code-traced | A failed decode silently replaces saved data with an empty list, then overwrites it |
-| C3 | Critical | Code-traced | Saves run on a concurrent queue and can finish out of order |
-| H1 | High | **Confirmed** | Detected PRs are cleared before the summary screen shows them |
-| H2 | Medium | **Revised** | Sample routines get new IDs on every regeneration, and notes are cleared on every launch |
+| C2 | Critical | **Fixed** (Stage 1) | A failed decode silently replaces saved data with an empty list, then overwrites it |
+| C3 | Critical | **Fixed** (Stage 1) | Saves run on a concurrent queue and can finish out of order |
+| H1 | High | **Fixed** (Stage 1) | Detected PRs are cleared before the summary screen shows them |
+| H2 | Medium | **Fixed** (Stage 1) | Sample routines get new IDs on every regeneration, and notes are cleared on every launch |
 | H3 | High | Code-traced | Switching units relabels stored weights without converting them |
 | H4 | High | Code-traced | History matches exercises and routines by name, so renaming splits history |
 | H5 | High | Code-traced | One 1,036-line view model owns everything, so its logic can't be tested in isolation |
 | H6 | High | Code-traced | The rest timer drifts while scrolling, ignores +/-5 s changes, and restarts at 0 |
 | H7 | High | Code-traced | The exercise catalog is fully re-downloaded (hundreds of requests), twice, with no cache |
 | H8 | High | Partly addressed | No tests at the baseline. Stage 0 added a test target and CI |
-| M1 | Medium | Code-traced | Deleting a routine mid-workout makes Finish silently discard the workout |
+| M1 | Medium | **Fixed** (Stage 1) | Deleting a routine mid-workout makes Finish silently discard the workout |
 | M2 | Medium | Code-traced | Editing one chart point overwrites every set of every workout that day |
-| M3 | Medium | Code-traced | Finishing a workout can replace a manual entry for the same routine and day |
+| M3 | Medium | **Fixed** (Stage 1) | Finishing a workout can replace a manual entry for the same routine and day |
 | M4 | Medium | Code-traced | UI state (`isExpanded`, `isCompleted`) is persisted inside domain models |
 | M5 | Medium | Code-traced | PR rule counts warm-up and unfinished sets and ignores reps |
 | M6 | Medium | Code-traced | Errors are swallowed by `try?`. Debug `print` calls ship in release builds |
 | M7 | Medium | Code-traced | Session recovery partly relies on `willTerminate`, which iOS often doesn't send |
 | M8 | Medium | Code-traced | No accessibility labels. Icon-only buttons are unlabeled for VoiceOver |
 | L1 | Low | Confirmed | The summary counts sets with no weight as performed ("3 sets") |
-| L2 | Low | Code-traced | Dead code: `syncExerciseToHistory` (returns immediately), `logWorkout` |
+| L2 | Low | Partly fixed | Dead code: `syncExerciseToHistory` and `logWorkout` removed in Stage 1; others may remain |
 | L3 | Low | Code-traced | No way to cancel a workout: `cancelWorkout()` is never called from the UI |
 | L4 | Low | Confirmed | Starting a workout marks its routine as active in memory only; after a relaunch Home shows no active routine |
 
@@ -140,9 +140,16 @@ summary shows no PR section.
 
 <img src="images/h1-summary-no-pr.png" width="30%" alt="Workout summary with no PR section" />
 
-**Planned fix (Stage 1):** `finishWorkout` returns the completed workout and
-its PRs as one value, and the summary is presented from that value instead of
-shared state that gets reset.
+**Fix (Stage 1).** `resetWorkoutState()` no longer clears `lastPRRecords`;
+`startWorkout()` clears them instead, so they live exactly as long as the
+summary of the workout that produced them. A smaller change than the one first
+planned (returning workout + PRs as one value); that cleaner shape comes with
+the Stage 3 view-model split.
+
+**Regression tests:** `FitoraTests/PersonalRecordTests.swift`. Verified in the
+simulator: a 130 kg squat after 125 kg shows the PR on the summary.
+
+<img src="images/h1-summary-pr-fixed.png" width="30%" alt="Workout summary showing the squat PR" />
 
 ---
 
@@ -163,6 +170,19 @@ from High to Medium.
   that points at a sample stops matching after a regeneration.
 - `clearSampleNotes()` runs on every launch (`FitoraViewModel.swift:815`).
 
+**Fix (Stage 1).** Every sample ID is now derived from the routine name and
+position (a SHA-256-based UUID), so regenerating samples yields the same IDs.
+This also fixed a hidden problem the new tests found: sets copied from shared
+arrays had duplicate IDs (142 unique out of 196). The launch-time chain of
+one-off migration checks is replaced by one rule: refresh when the sample
+version changes or stored sample IDs differ from the bundled ones. Old installs
+are migrated once, and a saved active routine that pointed at an old sample is
+moved to its replacement. Sample notes are no longer wiped on every launch.
+
+**Regression tests:** `FitoraTests/SampleRoutineTests.swift`. Verified by
+upgrading the simulator's existing data: samples got the new IDs; the custom
+routine and all history entries were kept.
+
 ---
 
 ## Reading saved data
@@ -178,6 +198,41 @@ plutil -extract workout_history raw -o - /tmp/fitora.plist | base64 -d | python3
 Read it through `defaults export`, not by opening the `.plist` file directly.
 UserDefaults writes to disk lazily, so the file can lag a few seconds behind
 what the app has saved.
+
+## Stage 1 fixes for code-traced issues
+
+These were fixed test-first: each test below failed on the old code.
+
+**C3: out-of-order and late saves.** Saves were dispatched to a concurrent
+background queue. Now one `persist()` helper encodes and writes synchronously on
+the main actor (the data is small). Once `UserDefaults.set` returns, the value
+survives the app being killed. Tests: `PersistenceTests` (rapid edits keep the
+last value; history is stored as soon as Finish returns; data survives a
+relaunch). Before the fix, even the relaunch test failed, because the saves had
+not landed yet. Also removes the two Swift 6 isolation warnings.
+
+**C2: failed decode overwrote data.** `try?` turned a decode failure into an
+empty list that the next save wrote over the original. Now `loadStored()` logs
+the error and copies the original bytes to `<key>.unreadable-backup` before
+falling back. Tests: `PersistenceTests` (unreadable history and routines are
+backed up; readable data creates no backup).
+
+**M1: deleting a routine mid-workout discarded the workout.** Deleting the
+active routine now first copies its current day into the session and remembers
+the routine name, so Finish still logs it. Remaining gap: if the app is then
+killed before Finish, crash recovery can't find the routine and drops the
+session. Stage 2's session model removes this dependency. Tests:
+`WorkoutHistoryTests`.
+
+**M3: Finish replaced other history entries.** Finish replaced a same-day entry
+with no duration (which is exactly what the Log tab's manual entries are) and
+any matching entry from the last 10 seconds. Both rules were meant for
+duplicates from a sync path that never ran. Finish now always appends, and the
+dead sync code is removed. The new tests also showed the 10-second rule deleted
+a real workout if two were finished within 10 seconds. Tests:
+`WorkoutHistoryTests`.
+
+---
 
 ## Issues found by code tracing only
 
