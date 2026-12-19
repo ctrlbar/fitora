@@ -2,7 +2,8 @@
 
 These issues came out of an engineering audit of v1.2 (git tag
 `v1.2-baseline`). How the app is built is described in
-[ARCHITECTURE-before.md](ARCHITECTURE-before.md).
+[ARCHITECTURE-before.md](ARCHITECTURE-before.md). Storage decisions made while
+fixing them are in [adr/0001-persistence.md](adr/0001-persistence.md).
 
 Each issue keeps its ID even if its priority changes, so references stay valid.
 
@@ -27,8 +28,8 @@ Each issue keeps its ID even if its priority changes, so references stay valid.
 | C3 | Critical | **Fixed** (Stage 1) | Saves run on a concurrent queue and can finish out of order |
 | H1 | High | **Fixed** (Stage 1) | Detected PRs are cleared before the summary screen shows them |
 | H2 | Medium | **Fixed** (Stage 1) | Sample routines get new IDs on every regeneration, and notes are cleared on every launch |
-| H3 | High | Code-traced | Switching units relabels stored weights without converting them |
-| H4 | High | Code-traced | History matches exercises and routines by name, so renaming splits history |
+| H3 | High | **Fixed** (Stage 2) | Switching units relabels stored weights without converting them |
+| H4 | High | Code-traced | History matches exercises and routines by name, so renaming splits history (planned as schema v3) |
 | H5 | High | Code-traced | One 1,036-line view model owns everything, so its logic can't be tested in isolation |
 | H6 | High | Code-traced | The rest timer drifts while scrolling, ignores +/-5 s changes, and restarts at 0 |
 | H7 | High | Code-traced | The exercise catalog is fully re-downloaded (hundreds of requests), twice, with no cache |
@@ -36,15 +37,15 @@ Each issue keeps its ID even if its priority changes, so references stay valid.
 | M1 | Medium | **Fixed** (Stage 1) | Deleting a routine mid-workout makes Finish silently discard the workout |
 | M2 | Medium | Code-traced | Editing one chart point overwrites every set of every workout that day |
 | M3 | Medium | **Fixed** (Stage 1) | Finishing a workout can replace a manual entry for the same routine and day |
-| M4 | Medium | Code-traced | UI state (`isExpanded`, `isCompleted`) is persisted inside domain models |
+| M4 | Medium | **Fixed** (Stage 2) | UI state (`isExpanded`, `isCompleted`) is persisted inside domain models |
 | M5 | Medium | Code-traced | PR rule counts warm-up and unfinished sets and ignores reps |
 | M6 | Medium | Code-traced | Errors are swallowed by `try?`. Debug `print` calls ship in release builds |
-| M7 | Medium | Code-traced | Session recovery partly relies on `willTerminate`, which iOS often doesn't send |
+| M7 | Medium | **Fixed** (Stage 2) | Session recovery partly relies on `willTerminate`, which iOS often doesn't send |
 | M8 | Medium | Code-traced | No accessibility labels. Icon-only buttons are unlabeled for VoiceOver |
 | L1 | Low | Confirmed | The summary counts sets with no weight as performed ("3 sets") |
 | L2 | Low | Partly fixed | Dead code: `syncExerciseToHistory` and `logWorkout` removed in Stage 1; others may remain |
 | L3 | Low | Code-traced | No way to cancel a workout: `cancelWorkout()` is never called from the UI |
-| L4 | Low | Confirmed | Starting a workout marks its routine as active in memory only; after a relaunch Home shows no active routine |
+| L4 | Low | **Fixed** (Stage 2) | Starting a workout marks its routine as active in memory only; after a relaunch Home shows no active routine |
 
 ---
 
@@ -107,10 +108,12 @@ after it. They also passed 5 repeated runs.
 last session's values. A workout restored after a force-quit saves the value
 entered before the quit (125).
 
-**Remaining design debt:** the workout screen still edits the routine template
-directly, and `activeDay` is only used for crash recovery and the overlay. This
-"two copies" design is replaced in Stage 2 by a dedicated workout-session model.
-The regression tests check behavior, not internals, so they carry over.
+**Design debt, resolved in Stage 2:** the Stage 1 fix kept two live copies (the
+screen edited the template; the session was a snapshot). Stage 2 made the session
+the only copy edited during a workout, and the template is updated from it on
+Finish. The regression tests checked behavior, not internals, so they carried
+over (only the helper that checks exercises off changed, to match the screen's
+single completion path). See ADR 0001, decision 5.
 
 ---
 
@@ -219,9 +222,9 @@ backed up; readable data creates no backup).
 
 **M1: deleting a routine mid-workout discarded the workout.** Deleting the
 active routine now first copies its current day into the session and remembers
-the routine name, so Finish still logs it. Remaining gap: if the app is then
-killed before Finish, crash recovery can't find the routine and drops the
-session. Stage 2's session model removes this dependency. Tests:
+the routine name, so Finish still logs it. The Stage 1 gap (app killed before
+Finish lost the workout) was closed in Stage 2: the saved session now carries its
+routine's name, so it is restored without the routine. Tests:
 `WorkoutHistoryTests`.
 
 **M3: Finish replaced other history entries.** Finish replaced a same-day entry
@@ -231,6 +234,39 @@ duplicates from a sync path that never ran. Finish now always appends, and the
 dead sync code is removed. The new tests also showed the 10-second rule deleted
 a real workout if two were finished within 10 seconds. Tests:
 `WorkoutHistoryTests`.
+
+---
+
+## Stage 2 fixes
+
+**H3: switching units relabeled weights.** Switching kg/lbs now converts every
+stored weight (templates, history, custom exercises, the workout in progress,
+body weight, goal, weight log), rounded to 0.01. Time-based exercises keep their
+seconds. Why this instead of storing kg: ADR 0001, decision 6. Tests:
+`UnitConversionTests`.
+
+**M4: view state saved in models.** `isExpanded` is now `@State` in the exercise
+card and no longer saved; old data that has it still decodes. `isCompleted`
+stays, because it is real session state; templates are saved with it cleared.
+
+**M7: recovery relied on `willTerminate`.** The session is now saved on every
+change during a workout (each value edit, check, add or reorder), so a kill at
+any point keeps the latest state. Test: `WorkoutSessionTests`.
+
+**L4: active routine not saved.** Starting a routine saves it as the active
+routine. Verified in the simulator: it's in `app-state.json` mid-workout.
+
+**Also found while redesigning the session:** finish logged whichever routine
+was *selected on Home*, so changing the active routine mid-workout logged the
+workout under the wrong routine. The session now records its own routine. Test:
+`WorkoutSessionTests.testChangingActiveRoutineMidWorkoutLogsTheWorkoutsRoutine`.
+
+**Upgrade check (simulator, 2026-12-19):** a device with pre-Stage-2 data in
+UserDefaults (6 workouts, 5 routines, metric profile) launched the new build.
+All of it was in the new files, schema version 2, with no backups needed. A
+workout then saved 135 kg to the session while the template kept 130 until
+Finish; after Finish, history and the template both had 135, and the summary
+showed the PR.
 
 ---
 
