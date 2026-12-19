@@ -36,6 +36,10 @@ class FitoraViewModel: ObservableObject {
     private var workoutTimer: Timer?
     private var cancellables = Set<AnyCancellable>()
 
+    /// Where all app data is stored. The app uses `.standard`; tests pass a
+    /// throwaway suite so they never touch real data or each other.
+    private let defaults: UserDefaults
+
     private let routinesKey = "saved_routines"
     private let historyKey = "workout_history"
     private let profileKey = "user_profile"
@@ -175,7 +179,8 @@ class FitoraViewModel: ObservableObject {
         UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ["restTimer"])
     }
 
-    init() {
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
         loadData()
         setupAppLifecycleObservers()
     }
@@ -211,9 +216,9 @@ class FitoraViewModel: ObservableObject {
     func setActiveRoutine(_ routine: Routine?) {
         activeRoutineId = routine?.id
         if let id = routine?.id {
-            UserDefaults.standard.set(id.uuidString, forKey: activeRoutineKey)
+            self.defaults.set(id.uuidString, forKey: activeRoutineKey)
         } else {
-            UserDefaults.standard.removeObject(forKey: activeRoutineKey)
+            self.defaults.removeObject(forKey: activeRoutineKey)
         }
     }
     
@@ -274,7 +279,7 @@ class FitoraViewModel: ObservableObject {
         let itemsToSave = self.customExercises
         DispatchQueue.global(qos: .background).async {
             if let encoded = try? JSONEncoder().encode(itemsToSave) {
-                UserDefaults.standard.set(encoded, forKey: self.customExercisesKey)
+                self.defaults.set(encoded, forKey: self.customExercisesKey)
             }
         }
     }
@@ -431,6 +436,16 @@ class FitoraViewModel: ObservableObject {
         }
         activeDay = freshDay
 
+        // finishWorkout() reads completion from the routine's day (C1), so clear its
+        // checkmarks too: a stale check left by a lost session must not be logged.
+        if let rIndex = routines.firstIndex(where: { $0.id == routine.id }),
+           let dIndex = routines[rIndex].days.firstIndex(where: { $0.id == day.id }) {
+            for eIndex in routines[rIndex].days[dIndex].exercises.indices {
+                routines[rIndex].days[dIndex].exercises[eIndex].isCompleted = false
+            }
+            saveRoutines()
+        }
+
         workoutStartTime = Date()
         elapsedTime = 0
         isViewingActiveWorkout = true
@@ -453,11 +468,17 @@ class FitoraViewModel: ObservableObject {
     }
     
     func finishWorkout() {
-        guard let routine = activeRoutine, let day = activeDay else {
+        guard let routine = activeRoutine, let session = activeDay else {
             resetWorkoutState()
             return
         }
-        
+
+        // The workout screen edits the routine's day, so that is where the values
+        // entered during this workout (and any exercises added mid-workout) live.
+        // `activeDay` is only a snapshot from when the workout started (issue C1).
+        // Stage 2 replaces this with a dedicated workout-session model.
+        let day = routine.days.first(where: { $0.id == session.id }) ?? session
+
         // Filter only completed exercises
         let completedExercises = day.exercises.filter { $0.isCompleted }
 
@@ -725,7 +746,7 @@ class FitoraViewModel: ObservableObject {
         let routinesToSave = self.routines
         DispatchQueue.global(qos: .background).async {
             if let encoded = try? JSONEncoder().encode(routinesToSave) {
-                UserDefaults.standard.set(encoded, forKey: self.routinesKey)
+                self.defaults.set(encoded, forKey: self.routinesKey)
             }
         }
     }
@@ -734,7 +755,7 @@ class FitoraViewModel: ObservableObject {
         let historyToSave = self.workoutHistory
         DispatchQueue.global(qos: .background).async {
             if let encoded = try? JSONEncoder().encode(historyToSave) {
-                UserDefaults.standard.set(encoded, forKey: self.historyKey)
+                self.defaults.set(encoded, forKey: self.historyKey)
             }
         }
     }
@@ -743,7 +764,7 @@ class FitoraViewModel: ObservableObject {
         let profileToSave = self.userProfile
         DispatchQueue.global(qos: .background).async {
             if let encoded = try? JSONEncoder().encode(profileToSave) {
-                UserDefaults.standard.set(encoded, forKey: self.profileKey)
+                self.defaults.set(encoded, forKey: self.profileKey)
             }
         }
     }
@@ -762,16 +783,16 @@ class FitoraViewModel: ObservableObject {
             activeDay: day
         )
         if let encoded = try? JSONEncoder().encode(session) {
-            UserDefaults.standard.set(encoded, forKey: activeWorkoutSessionKey)
+            self.defaults.set(encoded, forKey: activeWorkoutSessionKey)
         }
     }
 
     private func clearActiveWorkout() {
-        UserDefaults.standard.removeObject(forKey: activeWorkoutSessionKey)
+        self.defaults.removeObject(forKey: activeWorkoutSessionKey)
     }
 
     private func restoreActiveWorkout() {
-        guard let data = UserDefaults.standard.data(forKey: activeWorkoutSessionKey),
+        guard let data = self.defaults.data(forKey: activeWorkoutSessionKey),
               let session = try? JSONDecoder().decode(ActiveWorkoutSession.self, from: data) else {
             return
         }
@@ -800,9 +821,9 @@ class FitoraViewModel: ObservableObject {
     
     private func loadData() {
         DispatchQueue.global(qos: .userInitiated).async {
-            let routinesData = UserDefaults.standard.data(forKey: self.routinesKey)
-            let historyData = UserDefaults.standard.data(forKey: self.historyKey)
-            let profileData = UserDefaults.standard.data(forKey: self.profileKey)
+            let routinesData = self.defaults.data(forKey: self.routinesKey)
+            let historyData = self.defaults.data(forKey: self.historyKey)
+            let profileData = self.defaults.data(forKey: self.profileKey)
             
             let decodedRoutines = routinesData.flatMap { try? JSONDecoder().decode([Routine].self, from: $0) } ?? []
             let decodedHistory = historyData.flatMap { try? JSONDecoder().decode([CompletedWorkout].self, from: $0) } ?? []
@@ -825,11 +846,11 @@ class FitoraViewModel: ObservableObject {
                     var needsMigration = false
 
                     // v71: Added Bodyweight workout category
-                    let lastSampleVersion = UserDefaults.standard.integer(forKey: "sampleProgramsVersion")
+                    let lastSampleVersion = self.defaults.integer(forKey: "sampleProgramsVersion")
                     let currentSampleVersion = 71 // Increment this when sample programs change
                     if lastSampleVersion < currentSampleVersion {
                         needsMigration = true
-                        UserDefaults.standard.set(currentSampleVersion, forKey: "sampleProgramsVersion")
+                        self.defaults.set(currentSampleVersion, forKey: "sampleProgramsVersion")
                     }
 
                     // Check if number of sample programs has changed (new programs added)
@@ -905,10 +926,10 @@ class FitoraViewModel: ObservableObject {
                 if let profile = decodedProfile {
                     self.userProfile = profile
                 }
-                let decodedCustom = UserDefaults.standard.data(forKey: self.customExercisesKey).flatMap { try? JSONDecoder().decode([Exercise].self, from: $0) } ?? []
+                let decodedCustom = self.defaults.data(forKey: self.customExercisesKey).flatMap { try? JSONDecoder().decode([Exercise].self, from: $0) } ?? []
                 self.customExercises = decodedCustom
                 // Restore active routine selection
-                if let activeID = UserDefaults.standard.string(forKey: self.activeRoutineKey), let uuid = UUID(uuidString: activeID) {
+                if let activeID = self.defaults.string(forKey: self.activeRoutineKey), let uuid = UUID(uuidString: activeID) {
                     self.activeRoutineId = uuid
                 }
 

@@ -10,6 +10,7 @@ Each issue keeps its ID even if its priority changes, so references stay valid.
 - **Confirmed**: reproduced in the running app, with evidence below.
 - **Code-traced**: found by reading and tracing the code, not yet reproduced.
 - **Revised**: an earlier claim turned out to be partly wrong. The correction is noted.
+- **Fixed**: fixed on a branch, with a regression test. Not yet in an App Store release.
 
 **Priority**
 - **Critical**: corrupts or loses user data during normal use.
@@ -21,7 +22,7 @@ Each issue keeps its ID even if its priority changes, so references stay valid.
 
 | ID | Priority | Status | Issue |
 |---|---|---|---|
-| C1 | Critical | **Confirmed** | A logged workout records the values from when it started, not what the user entered |
+| C1 | Critical | **Fixed** (Stage 1) | A logged workout records the values from when it started, not what the user entered |
 | C2 | Critical | Code-traced | A failed decode silently replaces saved data with an empty list, then overwrites it |
 | C3 | Critical | Code-traced | Saves run on a concurrent queue and can finish out of order |
 | H1 | High | **Confirmed** | Detected PRs are cleared before the summary screen shows them |
@@ -42,12 +43,14 @@ Each issue keeps its ID even if its priority changes, so references stay valid.
 | M8 | Medium | Code-traced | No accessibility labels. Icon-only buttons are unlabeled for VoiceOver |
 | L1 | Low | Confirmed | The summary counts sets with no weight as performed ("3 sets") |
 | L2 | Low | Code-traced | Dead code: `syncExerciseToHistory` (returns immediately), `logWorkout` |
+| L3 | Low | Code-traced | No way to cancel a workout: `cancelWorkout()` is never called from the UI |
+| L4 | Low | Confirmed | Starting a workout marks its routine as active in memory only; after a relaunch Home shows no active routine |
 
 ---
 
 ## C1: Logged workout does not match what the user entered
 
-**Status:** Confirmed on 2026-12-19, iPhone 18 Pro simulator, iOS 27.3, Debug build of `v1.2-baseline`.
+**Status:** Fixed on branch `stage-1/correctness`. First confirmed on 2026-12-19, iPhone 18 Pro simulator, iOS 27.3, Debug build of `v1.2-baseline`.
 
 **What happens.** During a workout, the set fields edit the routine *template*.
 `finishWorkout` saves `activeDay`, a copy of the day taken when the workout
@@ -87,9 +90,27 @@ are computed from wrong data.
 
 *Left: workout 1, 100 kg entered (saved with no weight). Right: workout 2, 110 kg entered (saved as 100 kg).*
 
-**Planned fix (Stage 1):** make the in-progress session the only data the
-workout screen edits. On finish, copy its values back to the template as
-"last used". Stage 2 separates templates from logged sessions in the data model.
+**Fix (Stage 1, change 1.1).** `finishWorkout` now logs the routine's current
+day, which holds the values entered during the workout, instead of the
+`activeDay` snapshot. `startWorkout` also clears that day's checkmarks, so a
+stale check from a lost session can't be logged. This also fixes a related
+case: exercises added during a workout were never logged.
+
+**Regression tests:** `FitoraTests/WorkoutLoggingTests.swift`
+- `testFinishedWorkoutRecordsWeightEnteredDuringWorkout`
+- `testExerciseAddedDuringWorkoutIsRecorded`
+
+Both failed before the fix (logged 100 instead of 110; Lunge missing) and pass
+after it. They also passed 5 repeated runs.
+
+**Verified manually:** entering 120 now saves 120. The routine still pre-fills
+last session's values. A workout restored after a force-quit saves the value
+entered before the quit (125).
+
+**Remaining design debt:** the workout screen still edits the routine template
+directly, and `activeDay` is only used for crash recovery and the overlay. This
+"two copies" design is replaced in Stage 2 by a dedicated workout-session model.
+The regression tests check behavior, not internals, so they carry over.
 
 ---
 
