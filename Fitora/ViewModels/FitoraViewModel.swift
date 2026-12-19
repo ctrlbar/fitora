@@ -428,6 +428,7 @@ class FitoraViewModel: ObservableObject {
     func startWorkout(routine: Routine, day: WorkoutDay) {
         isWorkoutInProgress = true
         activeRoutineId = routine.id
+        lastPRRecords = [] // PRs belong to the previous workout's summary
 
         // Create a fresh copy of the day with all exercises unchecked
         var freshDay = day
@@ -585,7 +586,9 @@ class FitoraViewModel: ObservableObject {
         activeDay = nil
         elapsedTime = 0
         isViewingActiveWorkout = false
-        lastPRRecords = []  // Clear PRs when workout is dismissed
+        // lastPRRecords is deliberately NOT cleared here: finishWorkout() calls this
+        // right after detecting PRs, and the summary sheet reads them afterward (H1).
+        // They are cleared when the next workout starts.
         clearActiveWorkout()
     }
     
