@@ -402,6 +402,8 @@ class FitoraViewModel: ObservableObject {
         resetWorkoutState()
     }
 
+    /// Ends the workout without logging it. The session is dropped, so the
+    /// routine keeps its plan from before the workout.
     func cancelWorkout() {
         resetWorkoutState()
     }

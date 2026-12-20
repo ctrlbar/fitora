@@ -15,6 +15,7 @@ struct RoutineDetailView: View {
     @State private var draggingExerciseID: UUID?
     @State private var hoverTargetIndex: Int?
     @State private var scrollToTop: Bool = false
+    @State private var confirmingDiscard = false
     @Environment(\.presentationMode) var presentationMode
     
     private var routine: Routine? {
@@ -282,6 +283,7 @@ struct RoutineDetailView: View {
                 
                 if viewModel.isWorkoutInProgress && viewModel.activeDay?.id == day.id {
                     finishWorkoutButton()
+                    discardWorkoutButton()
                 }
             }
             .padding(.horizontal)
@@ -353,6 +355,27 @@ struct RoutineDetailView: View {
         .tutorialBeacon(isCurrentStep: viewModel.currentTutorialStep?.targetViewID == "finish_workout_button", showArrow: viewModel.currentTutorialStep?.showArrow ?? true, stepId: viewModel.currentTutorialStep?.id ?? "")
     }
     
+    /// Ends the workout without logging it (L3: there used to be no way out but
+    /// Finish). The routine keeps its plan from before the workout.
+    @ViewBuilder
+    private func discardWorkoutButton() -> some View {
+        Button(role: .destructive, action: { confirmingDiscard = true }) {
+            Text("Discard Workout")
+                .font(.subheadline.weight(.semibold))
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 12)
+        }
+        .confirmationDialog("Discard this workout?", isPresented: $confirmingDiscard, titleVisibility: .visible) {
+            Button("Discard Workout", role: .destructive) {
+                viewModel.cancelWorkout()
+                presentationMode.wrappedValue.dismiss()
+            }
+            Button("Keep Going", role: .cancel) {}
+        } message: {
+            Text("Nothing from it will be logged, and the routine keeps the values it had before you started.")
+        }
+    }
+
     @ViewBuilder
     private func timerOverlay() -> some View {
         if showingTimerPopup {
