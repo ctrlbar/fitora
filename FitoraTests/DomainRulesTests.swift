@@ -37,6 +37,24 @@ final class PersonalRecordRulesTests: XCTestCase {
         XCTAssertEqual(prs.first?.previousBest, 120)
     }
 
+    func testWarmUpSetsCountForNeitherPRsNorTheChart() {
+        func squat(warmUp: Double, working: Double?) -> Exercise {
+            var e = Exercise(name: "Squat", category: "Legs", sets: [
+                WorkoutSet(reps: 8, weight: warmUp, type: .warmUp),
+                WorkoutSet(reps: 5, weight: working, type: .working),
+            ])
+            e.isCompleted = true
+            return e
+        }
+        let history = [workout(1, [squat(warmUp: 60, working: 100)])]
+
+        // A warm-up entered heavier than the working set is not a PR.
+        XCTAssertTrue(PersonalRecords.detect(in: [squat(warmUp: 120, working: 100)], comparedWith: history).isEmpty)
+        // A workout with only a warm-up weight has no chart point.
+        let onlyWarmUp = workout(2, [squat(warmUp: 60, working: nil)])
+        XCTAssertEqual(PersonalRecords.history(for: "Squat", in: history + [onlyWarmUp]).map(\.weight), [100])
+    }
+
     func testFirstTimeUnfinishedAndTimedExercisesAreNeverPRs() {
         let history = [workout(1, [exercise("Squat", [100])])]
         var plank = exercise("Plank", [50])

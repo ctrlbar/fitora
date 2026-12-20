@@ -33,7 +33,8 @@ enum PersonalRecords {
 
     /// The new PRs in a just-finished workout, compared with `history` (which
     /// must not yet contain that workout). Rules:
-    /// - only completed, weight-based exercises with a weight count;
+    /// - only completed, weight-based exercises with a weight count, and only
+    ///   their working and failure sets (`heaviestWeight`);
     /// - the first time an exercise is logged is not a PR (nothing to beat);
     /// - a PR must be strictly heavier than every earlier workout's best.
     static func detect(in exercises: [Exercise], comparedWith history: [CompletedWorkout]) -> [PRRecord] {
@@ -47,7 +48,15 @@ enum PersonalRecords {
         }
     }
 
+    /// The heaviest weight of the exercise's working and failure sets: what a
+    /// chart point shows and a PR compares. Warm-up sets don't count (M5).
+    ///
+    /// Reps are deliberately not considered: the chart plots weight, and a PR
+    /// based on an estimated 1-rep max would disagree with it. Sets have no
+    /// done/not-done state of their own (the user checks off whole exercises),
+    /// so "only finished sets" means only checked-off exercises, which
+    /// `detect` already requires.
     static func heaviestWeight(in exercise: Exercise) -> Double {
-        exercise.sets.compactMap(\.weight).max() ?? 0
+        exercise.sets.filter { $0.type != .warmUp }.compactMap(\.weight).max() ?? 0
     }
 }
