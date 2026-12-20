@@ -256,6 +256,7 @@ struct RoutineListView: View {
                                             Image(systemName: "pencil")
                                                 .foregroundColor(.blue.opacity(0.6))
                                                 .font(.system(size: 14))
+                                                .accessibilityLabel("Rename Day")
                                         }
                                         .buttonStyle(PlainButtonStyle())
 
@@ -267,6 +268,7 @@ struct RoutineListView: View {
                                             Image(systemName: "trash")
                                                 .foregroundColor(.red.opacity(0.6))
                                                 .font(.system(size: 14))
+                                                .accessibilityLabel("Delete Day")
                                         }
                                         .buttonStyle(PlainButtonStyle())
                                     }
@@ -322,6 +324,7 @@ struct RoutineListView: View {
                     Image(systemName: "plus.circle.fill")
                         .foregroundColor(.blue)
                         .font(.title3)
+                        .accessibilityLabel("Copy to My Routines")
                 }
                 .buttonStyle(PlainButtonStyle())
             }
@@ -335,6 +338,7 @@ struct RoutineListView: View {
                         Image(systemName: "pencil.circle.fill")
                             .foregroundColor(.blue.opacity(0.8))
                             .font(.title3)
+                            .accessibilityLabel("Rename Routine")
                     }
                     .buttonStyle(PlainButtonStyle())
 
@@ -344,6 +348,7 @@ struct RoutineListView: View {
                         Image(systemName: "trash.circle.fill")
                             .foregroundColor(.red.opacity(0.8))
                             .font(.title3)
+                            .accessibilityLabel("Delete Routine")
                     }
                     .buttonStyle(PlainButtonStyle())
                 }

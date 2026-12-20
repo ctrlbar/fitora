@@ -23,11 +23,13 @@ struct TooltipView: View {
                         Image(systemName: "minus")
                             .font(.subheadline.weight(.medium))
                             .foregroundColor(.secondary)
+                            .accessibilityLabel("Minimize Tip")
                     }
                     Button(action: onSkip) {
                         Image(systemName: "xmark")
                             .font(.subheadline.weight(.medium))
                             .foregroundColor(.secondary)
+                            .accessibilityLabel("Skip Tutorial")
                     }
                 }
             }

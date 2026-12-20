@@ -136,12 +136,14 @@ struct ExerciseDetailView: View {
                         Image(systemName: "plus")
                             .font(.headline)
                             .foregroundColor(.blue)
+                            .accessibilityLabel("Add Entry")
                     }
 
                     Button(action: { isGraphExpanded = true }) {
                         Image(systemName: "arrow.up.left.and.arrow.down.right")
                             .font(.headline)
                             .foregroundColor(.blue)
+                            .accessibilityLabel("Expand Chart")
                     }
                 }
             }
@@ -255,6 +257,7 @@ struct ExerciseDetailView: View {
                         Image(systemName: "pencil")
                             .foregroundColor(.blue)
                             .padding(8)
+                            .accessibilityLabel("Edit Entry")
                     }
                 }
                 .padding(.leading)

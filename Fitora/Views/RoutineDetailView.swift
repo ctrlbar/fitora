@@ -72,6 +72,7 @@ struct RoutineDetailView: View {
                     }) {
                         RestTimerToolbarLabel()
                     }
+                    .accessibilityLabel("Rest Timer")
                 }
             }
         }
@@ -424,6 +425,12 @@ struct RestTimerToolbarLabel: View {
     @EnvironmentObject private var restTimer: RestTimer
 
     var body: some View {
+        content
+            .accessibilityValue(restTimer.isRunning ? "\(Int(restTimer.remaining.rounded(.up))) seconds left" : "Not running")
+    }
+
+    @ViewBuilder
+    private var content: some View {
         if restTimer.isRunning {
             HStack(spacing: 6) {
                 Image(systemName: "timer")
@@ -486,11 +493,13 @@ struct TimerPopupView: View {
                 Image(systemName: "minus.circle.fill")
                     .font(.title2)
                     .foregroundColor(.blue)
+                    .accessibilityLabel("Subtract 5 Seconds")
             }
             Button(action: { restTimer.adjust(by: 5) }) {
                 Image(systemName: "plus.circle.fill")
                     .font(.title2)
                     .foregroundColor(.blue)
+                    .accessibilityLabel("Add 5 Seconds")
             }
         }
     }
@@ -582,6 +591,21 @@ struct ExerciseCard: View {
             .padding(16)
             .background(Color(UIColor.secondarySystemGroupedBackground))
         }
+        // VoiceOver reads the card as one element, so the checkbox and the menu
+        // inside it can't be reached on their own (M8). Offer them as actions
+        // (swipe up or down with VoiceOver on).
+        .accessibilityHint(isExpanded ? "Hides the sets" : "Shows the sets")
+        .accessibilityActions {
+            if isInWorkout {
+                Button(exercise.isCompleted ? "Mark Not Done" : "Mark Done") {
+                    viewModel.toggleExerciseCompletion(exerciseId: exercise.id)
+                }
+            }
+            if routine.isCustom {
+                Button("Rename", action: onRename)
+                Button("Delete", action: onDelete)
+            }
+        }
     }
     
     @ViewBuilder
@@ -595,6 +619,8 @@ struct ExerciseCard: View {
                 .font(.system(size: 24))
                 .foregroundColor(exercise.isCompleted ? .green : .secondary)
         }
+        .accessibilityLabel("\(exercise.name) done")
+        .accessibilityValue(exercise.isCompleted ? "Checked" : "Not checked")
         .buttonStyle(PlainButtonStyle())
         .transition(.move(edge: .leading).combined(with: .opacity))
         .tutorialBeacon(isCurrentStep: viewModel.currentTutorialStep?.targetViewID == "exercise_checkbox", showArrow: viewModel.currentTutorialStep?.showArrow ?? true, stepId: viewModel.currentTutorialStep?.id ?? "")
@@ -663,6 +689,7 @@ struct ExerciseCard: View {
                 .background(Color(UIColor.tertiarySystemFill))
                 .clipShape(Circle())
         }
+        .accessibilityLabel("\(exercise.name) options")
     }
     
     @ViewBuilder
@@ -878,6 +905,7 @@ struct InlineSetRow: View {
             Image(systemName: "info.circle")
                 .font(.system(size: 14))
                 .foregroundColor(.secondary)
+                .accessibilityLabel("Set Type Info")
         }
         .alert(isPresented: $showingTypeInfo) {
             Alert(
@@ -903,6 +931,7 @@ A set continued until you cannot complete another rep with proper form.
             Image(systemName: "trash")
                 .font(.system(size: 14))
                 .foregroundColor(.red)
+                .accessibilityLabel("Delete Set")
         }
         .buttonStyle(PlainButtonStyle())
     }

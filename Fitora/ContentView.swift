@@ -501,6 +501,7 @@ struct WorkoutOverlay: View {
                 Image(systemName: "minus.circle.fill")
                     .foregroundColor(.secondary)
                     .font(.title3)
+                    .accessibilityLabel("Minimize Workout Bar")
             }
             
             HStack(spacing: 8) {
@@ -545,6 +546,7 @@ struct WorkoutOverlay: View {
                 Image(systemName: "plus.circle.fill")
                     .foregroundColor(.blue)
                     .font(.title3)
+                    .accessibilityLabel("Expand Workout Bar")
             }
             
             HStack(spacing: 4) {

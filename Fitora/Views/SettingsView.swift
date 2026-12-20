@@ -188,6 +188,7 @@ struct SettingsView: View {
                                 Image(systemName: "arrow.up.left.and.arrow.down.right")
                                     .font(.headline)
                                     .foregroundColor(.blue)
+                                    .accessibilityLabel("Expand Chart")
                             }
                         }
                         .tutorialBeacon(isCurrentStep: viewModel.currentTutorialStep?.targetViewID == "weight_graph", showArrow: viewModel.currentTutorialStep?.showArrow ?? true, stepId: viewModel.currentTutorialStep?.id ?? "")

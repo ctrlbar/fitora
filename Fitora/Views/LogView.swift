@@ -51,6 +51,7 @@ struct LogView: View {
                                 Image(systemName: "plus.circle.fill")
                                     .font(.title2)
                                     .foregroundColor(.blue)
+                                    .accessibilityLabel("Add Workout")
                             }
                             .tutorialBeacon(isCurrentStep: viewModel.currentTutorialStep?.targetViewID == "add_manual_workout_button", showArrow: viewModel.currentTutorialStep?.showArrow ?? true, stepId: viewModel.currentTutorialStep?.id ?? "")
                         }
@@ -228,6 +229,7 @@ struct CustomCalendarView: View {
                     Image(systemName: "chevron.left.circle.fill")
                         .font(.title3)
                         .foregroundColor(.blue)
+                        .accessibilityLabel("Previous Month")
                 }
 
                 Spacer()
@@ -241,6 +243,7 @@ struct CustomCalendarView: View {
                     Image(systemName: "chevron.right.circle.fill")
                         .font(.title3)
                         .foregroundColor(.blue)
+                        .accessibilityLabel("Next Month")
                 }
             }
             .padding(.horizontal, 8)

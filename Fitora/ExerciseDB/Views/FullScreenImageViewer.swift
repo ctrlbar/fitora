@@ -46,6 +46,7 @@ struct FullScreenImageViewer: View {
                             .font(.title)
                             .foregroundColor(.white.opacity(0.8))
                             .padding()
+                            .accessibilityLabel("Close")
                     }
                 }
                 Spacer()

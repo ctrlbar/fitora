@@ -83,6 +83,7 @@ struct CustomExerciseDetailView: View {
                 Button(action: { showDeleteAlert = true }) {
                     Image(systemName: "trash")
                         .foregroundColor(.red)
+                        .accessibilityLabel("Delete Exercise")
                 }
             }
         }
