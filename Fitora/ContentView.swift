@@ -1,7 +1,8 @@
 import SwiftUI
 
 struct ContentView: View {
-    @StateObject private var viewModel = FitoraViewModel()
+    @ObservedObject var viewModel: FitoraViewModel
+    @EnvironmentObject private var restTimer: RestTimer
     @State private var isActive = false
     @State private var opacity = 0.5
     @State private var size = 0.8
@@ -48,15 +49,15 @@ struct ContentView: View {
             tutorialOverlayView
         }
         .overlay(alignment: .top) {
-            if viewModel.showRestTimerBanner {
+            if restTimer.showCompletionBanner {
                 restTimerBanner
                     .transition(.move(edge: .top).combined(with: .opacity))
                     .zIndex(1000)
             }
         }
         .onChange(of: scenePhase) { newPhase in
-            if newPhase == .active && viewModel.isRestTimerRunning {
-                viewModel.restoreRestTimerFromBackground()
+            if newPhase == .active {
+                restTimer.tick() // catch up on time that passed in the background
             }
         }
         .onChange(of: viewModel.currentTutorialStep?.id) { _ in
@@ -505,7 +506,7 @@ struct WorkoutOverlay: View {
             HStack(spacing: 8) {
                 Image(systemName: "stopwatch.fill")
                     .foregroundColor(.blue)
-                Text(viewModel.formatTime(viewModel.elapsedTime))
+                WorkoutClockText(startDate: viewModel.workoutStartTime)
                     .font(.system(.body, design: .monospaced).bold())
             }
             
@@ -550,7 +551,7 @@ struct WorkoutOverlay: View {
                 Image(systemName: "stopwatch.fill")
                     .foregroundColor(.blue)
                     .font(.caption)
-                Text(viewModel.formatTime(viewModel.elapsedTime))
+                WorkoutClockText(startDate: viewModel.workoutStartTime)
                     .font(.system(.caption, design: .monospaced).bold())
             }
             

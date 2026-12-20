@@ -53,7 +53,7 @@ struct RoutineDetailView: View {
                             .font(.system(size: 16, weight: .medium))
                             .foregroundColor(.blue)
 
-                        Text(viewModel.formatTime(viewModel.elapsedTime))
+                        WorkoutClockText(startDate: viewModel.workoutStartTime)
                             .font(.system(size: 16, weight: .semibold, design: .monospaced))
                             .foregroundColor(.primary)
                     }
@@ -69,22 +69,7 @@ struct RoutineDetailView: View {
                             showingTimerPopup = true
                         }
                     }) {
-                        if viewModel.isRestTimerRunning {
-                            // Show countdown when timer is running
-                            HStack(spacing: 6) {
-                                Image(systemName: "timer")
-                                    .font(.system(size: 16, weight: .medium))
-                                    .foregroundColor(.orange)
-                                Text(viewModel.formatTime(viewModel.restTimerCountdown))
-                                    .font(.system(size: 16, weight: .semibold, design: .monospaced))
-                                    .foregroundColor(.orange)
-                            }
-                        } else {
-                            // Show timer icon when not running
-                            Image(systemName: "timer")
-                                .font(.system(size: 20, weight: .medium))
-                                .foregroundColor(.blue)
-                        }
+                        RestTimerToolbarLabel()
                     }
                 }
             }
@@ -380,7 +365,7 @@ struct RoutineDetailView: View {
                     .onTapGesture { withAnimation { showingTimerPopup = false } }
 
                 VStack {
-                    TimerPopupView(viewModel: viewModel)
+                    TimerPopupView()
                         .frame(width: 320)
                         .padding()
                         .background(Color(UIColor.systemBackground))
@@ -410,8 +395,31 @@ struct RoutineDetailView: View {
 
 }
 
+/// The rest timer button's label: the countdown while running, else an icon.
+/// A separate view so the timer's updates redraw only this label.
+struct RestTimerToolbarLabel: View {
+    @EnvironmentObject private var restTimer: RestTimer
+
+    var body: some View {
+        if restTimer.isRunning {
+            HStack(spacing: 6) {
+                Image(systemName: "timer")
+                    .font(.system(size: 16, weight: .medium))
+                    .foregroundColor(.orange)
+                Text(TimeFormat.countdown(restTimer.remaining))
+                    .font(.system(size: 16, weight: .semibold, design: .monospaced))
+                    .foregroundColor(.orange)
+            }
+        } else {
+            Image(systemName: "timer")
+                .font(.system(size: 20, weight: .medium))
+                .foregroundColor(.blue)
+        }
+    }
+}
+
 struct TimerPopupView: View {
-    @ObservedObject var viewModel: FitoraViewModel
+    @EnvironmentObject private var restTimer: RestTimer
 
     var body: some View {
         VStack(spacing: 18) {
@@ -421,7 +429,7 @@ struct TimerPopupView: View {
                 Spacer()
             }
 
-            Text(viewModel.formatTime(viewModel.restTimerCountdown))
+            Text(TimeFormat.countdown(restTimer.remaining))
                 .font(.system(size: 44, weight: .bold, design: .monospaced))
                 .foregroundColor(.blue)
 
@@ -436,7 +444,7 @@ struct TimerPopupView: View {
     private func presetButtons() -> some View {
         HStack(spacing: 10) {
             ForEach([15,30,45,60,90], id: \.self) { t in
-                Button(action: { viewModel.restTimerCountdown = TimeInterval(t) }) {
+                Button(action: { restTimer.setDuration(TimeInterval(t)) }) {
                     Text("\(t)s")
                         .padding(8)
                         .frame(minWidth: 44)
@@ -451,12 +459,12 @@ struct TimerPopupView: View {
     @ViewBuilder
     private func incrementButtons() -> some View {
         HStack(spacing: 12) {
-            Button(action: { viewModel.restTimerCountdown = max(5, viewModel.restTimerCountdown - 5) }) {
+            Button(action: { restTimer.adjust(by: -5) }) {
                 Image(systemName: "minus.circle.fill")
                     .font(.title2)
                     .foregroundColor(.blue)
             }
-            Button(action: { viewModel.restTimerCountdown += 5 }) {
+            Button(action: { restTimer.adjust(by: 5) }) {
                 Image(systemName: "plus.circle.fill")
                     .font(.title2)
                     .foregroundColor(.blue)
@@ -467,8 +475,8 @@ struct TimerPopupView: View {
     @ViewBuilder
     private func controlButtons() -> some View {
         HStack(spacing: 12) {
-            if viewModel.isRestTimerRunning {
-                Button(action: { viewModel.stopRestTimer() }) {
+            if restTimer.isRunning {
+                Button(action: { restTimer.stop() }) {
                     Text("Stop")
                         .frame(maxWidth: .infinity)
                         .padding()
@@ -477,7 +485,7 @@ struct TimerPopupView: View {
                         .cornerRadius(10)
                 }
             } else {
-                Button(action: { viewModel.startRestTimer() }) {
+                Button(action: { restTimer.start() }) {
                     Text("Start")
                         .frame(maxWidth: .infinity)
                         .padding()
@@ -487,7 +495,7 @@ struct TimerPopupView: View {
                 }
             }
 
-            Button(action: { viewModel.restTimerCountdown = 60 }) {
+            Button(action: { restTimer.reset() }) {
                 Text("Reset")
                     .frame(width: 80)
                     .padding()

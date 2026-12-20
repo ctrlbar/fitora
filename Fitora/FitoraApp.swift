@@ -9,9 +9,15 @@ import SwiftUI
 
 @main
 struct FitoraApp: App {
+    /// The app's long-lived objects are created once, here, and handed to the
+    /// views that need them. Tests create their own instead.
+    @StateObject private var viewModel = FitoraViewModel()
+    @StateObject private var restTimer = RestTimer()
+
     var body: some Scene {
         WindowGroup {
-            ContentView()
+            ContentView(viewModel: viewModel)
+                .environmentObject(restTimer)
         }
     }
 }

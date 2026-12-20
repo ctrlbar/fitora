@@ -1,6 +1,5 @@
 import SwiftUI
 import Combine
-import UserNotifications
 
 class FitoraViewModel: ObservableObject {
     @Published var routines: [Routine] = []
@@ -24,7 +23,12 @@ class FitoraViewModel: ObservableObject {
         guard let id = activeRoutineId else { return nil }
         return routines.first(where: { $0.id == id })
     }
-    @Published var elapsedTime: TimeInterval = 0
+    /// Time since the workout started. Computed, not published every second:
+    /// a 1 Hz `@Published` value here redrew every view observing this model.
+    /// Views that show the clock use `WorkoutClockText`.
+    var elapsedTime: TimeInterval {
+        workoutStartTime.map { Date().timeIntervalSince($0) } ?? 0
+    }
     @Published var isViewingActiveWorkout = false
     @Published var lastCompletedWorkout: CompletedWorkout?
     @Published var lastPRRecords: [PRRecord] = []
@@ -32,14 +36,6 @@ class FitoraViewModel: ObservableObject {
     @Published var isDataLoaded = false
     @Published var shouldShowTutorialPrompt = false
 
-    // Rest Timer State (global so it works across views)
-    @Published var restTimerCountdown: TimeInterval = 60
-    @Published var isRestTimerRunning = false
-    @Published var showRestTimerBanner = false
-    var restTimerEndDate: Date?
-    private var restTimer: Timer?
-
-    private var workoutTimer: Timer?
     private var cancellables = Set<AnyCancellable>()
 
     /// Where all app data is stored. The app uses Application Support/Fitora;
@@ -79,108 +75,6 @@ class FitoraViewModel: ObservableObject {
         let mins = Int(seconds) / 60
         let secs = Int(seconds) % 60
         return String(format: "%02d:%02d", mins, secs)
-    }
-
-    // MARK: - Rest Timer Functions
-
-    func startRestTimer() {
-        isRestTimerRunning = true
-        restTimer?.invalidate()
-
-        // Store the end time for background restoration
-        restTimerEndDate = Date().addingTimeInterval(restTimerCountdown)
-
-        // Request permission and schedule background notification
-        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { [weak self] granted, _ in
-            if granted {
-                DispatchQueue.main.async {
-                    self?.scheduleRestTimerNotification(in: self?.restTimerCountdown ?? 60)
-                }
-            }
-        }
-
-        restTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
-            guard let self = self else { return }
-            if self.restTimerCountdown > 0 {
-                self.restTimerCountdown -= 1
-            } else {
-                self.restTimerCompleted()
-            }
-        }
-    }
-
-    func stopRestTimer() {
-        isRestTimerRunning = false
-        restTimer?.invalidate()
-        restTimer = nil
-        restTimerEndDate = nil
-        cancelRestTimerNotification()
-    }
-
-    func restTimerCompleted() {
-        isRestTimerRunning = false
-        restTimer?.invalidate()
-        restTimer = nil
-        restTimerEndDate = nil
-        cancelRestTimerNotification()
-
-        // Haptic feedback
-        let generator = UINotificationFeedbackGenerator()
-        generator.notificationOccurred(.success)
-
-        // Show banner
-        withAnimation {
-            showRestTimerBanner = true
-        }
-
-        // Auto-dismiss after 3 seconds
-        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
-            withAnimation {
-                self?.showRestTimerBanner = false
-            }
-        }
-    }
-
-    func restoreRestTimerFromBackground() {
-        guard let endDate = restTimerEndDate else { return }
-
-        let remaining = endDate.timeIntervalSinceNow
-
-        if remaining <= 0 {
-            // Timer completed while in background
-            restTimerCompleted()
-        } else {
-            // Update countdown to remaining time
-            restTimerCountdown = remaining
-
-            // Restart display timer if needed
-            if restTimer == nil {
-                isRestTimerRunning = true
-                restTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
-                    guard let self = self else { return }
-                    if self.restTimerCountdown > 0 {
-                        self.restTimerCountdown -= 1
-                    } else {
-                        self.restTimerCompleted()
-                    }
-                }
-            }
-        }
-    }
-
-    private func scheduleRestTimerNotification(in seconds: TimeInterval) {
-        let content = UNMutableNotificationContent()
-        content.title = "Rest Timer Complete"
-        content.body = "Your rest period is over. Ready for the next set!"
-        content.sound = .default
-
-        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: max(seconds, 1), repeats: false)
-        let request = UNNotificationRequest(identifier: "restTimer", content: content, trigger: trigger)
-        UNUserNotificationCenter.current().add(request)
-    }
-
-    private func cancelRestTimerNotification() {
-        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ["restTimer"])
     }
 
     init(store: FileStore = .appDefault(), legacyDefaults: UserDefaults = .standard) {
@@ -438,14 +332,7 @@ class FitoraViewModel: ObservableObject {
         activeDay = Self.clearingCompletion(template)
 
         workoutStartTime = Date()
-        elapsedTime = 0
         isViewingActiveWorkout = true
-
-        workoutTimer?.invalidate()
-        workoutTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
-            guard let self = self, let start = self.workoutStartTime else { return }
-            self.elapsedTime = Date().timeIntervalSince(start)
-        }
 
         saveActiveWorkout()
     }
@@ -555,12 +442,9 @@ class FitoraViewModel: ObservableObject {
     }
     
     private func resetWorkoutState() {
-        workoutTimer?.invalidate()
-        workoutTimer = nil
         isWorkoutInProgress = false
         workoutStartTime = nil
         activeDay = nil
-        elapsedTime = 0
         isViewingActiveWorkout = false
         workoutRoutineId = nil
         activeWorkoutRoutineName = nil
@@ -791,15 +675,7 @@ class FitoraViewModel: ObservableObject {
         activeWorkoutRoutineName = routineName
         activeDay = session.activeDay
         workoutStartTime = session.startTime
-        elapsedTime = Date().timeIntervalSince(session.startTime)
         isViewingActiveWorkout = false // Don't auto-navigate, let user resume
-
-        // Restart the timer
-        workoutTimer?.invalidate()
-        workoutTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
-            guard let self = self, let start = self.workoutStartTime else { return }
-            self.elapsedTime = Date().timeIntervalSince(start)
-        }
     }
     
     private func loadData() {
