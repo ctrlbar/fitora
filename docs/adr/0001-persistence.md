@@ -105,7 +105,8 @@ every stored weight once (H3).
 - **Separate `LoggedSet` and history types (H4).** History still stores
   `Exercise` values and matches exercises by name. Giving exercises a stable
   reference is planned, but it changes the history format, so it should be a
-  deliberate schema version 3 migration of its own.
+  deliberate schema version 3 migration of its own. (Done in Stage 4 with
+  `Exercise.baseName`, not separate types: see ADR 0003.)
 - **Removing `isCompleted` from saved models.** It's meaningful in the saved
   session, so it stays. Templates are saved with it cleared. `isExpanded`, which
   was pure view state, was removed (M4).

@@ -29,13 +29,13 @@ Each issue keeps its ID even if its priority changes, so references stay valid.
 | H1 | High | **Fixed** (Stage 1) | Detected PRs are cleared before the summary screen shows them |
 | H2 | Medium | **Fixed** (Stage 1) | Sample routines get new IDs on every regeneration, and notes are cleared on every launch |
 | H3 | High | **Fixed** (Stage 2) | Switching units relabels stored weights without converting them |
-| H4 | High | Code-traced | History matches exercises and routines by name, so renaming splits history (planned as schema v3) |
+| H4 | High | **Fixed** (Stage 4) | History matches exercises and routines by name, so renaming splits history |
 | H5 | High | **Addressed** (Stage 3) | One 1,036-line view model owned everything. Timer, catalog and pure rules split out; data + session stay together (ADR 0002) |
 | H6 | High | **Fixed** (Stage 3) | The rest timer drifts while scrolling, ignores +/-5 s changes, and restarts at 0 |
 | H7 | High | **Fixed** (Stage 3) | The exercise catalog is fully re-downloaded (hundreds of requests), twice, with no cache |
 | H8 | High | Partly addressed | No tests at the baseline. Stage 0 added a test target and CI |
 | M1 | Medium | **Fixed** (Stage 1) | Deleting a routine mid-workout makes Finish silently discard the workout |
-| M2 | Medium | Code-traced | Editing one chart point overwrites every set of every workout that day |
+| M2 | Medium | **Fixed** (Stage 4) | Editing one chart point overwrites every set of every workout that day |
 | M3 | Medium | **Fixed** (Stage 1) | Finishing a workout can replace a manual entry for the same routine and day |
 | M4 | Medium | **Fixed** (Stage 2) | UI state (`isExpanded`, `isCompleted`) is persisted inside domain models |
 | M5 | Medium | Code-traced | PR rule counts warm-up and unfinished sets and ignores reps |
@@ -291,8 +291,35 @@ tutorial navigation moved out (ADR 0002 explains what moved and what stayed).
 The clock and rest timer no longer redraw every tab once a second.
 
 **Noticed, not fixed:** `deleteHistoryItem` finds workouts by exact date, and
-`updateHistoryItem` changes every workout on the same day (M2). Both belong
-with the schema v3 change (H4), which gives history entries stable IDs.
+`updateHistoryItem` changes every workout on the same day (M2). Fixed in
+Stage 4.
+
+---
+
+## Stage 4 fixes
+
+**H4: renaming split history.** Exercises now keep `baseName`, the name they
+were added under; a rename changes only the shown name. History, the
+progress chart and PRs group by `baseName`. Why this and not IDs: ADR 0003.
+Tests: `StableHistoryTests`. Simulator: after renaming Barbell Squat to "High
+Bar Squat" mid-workout and finishing, the workout showed on the catalog's
+Barbell Squat chart with the six before it.
+
+**M2: chart edits hit every workout that day.** Chart points carry the IDs of
+their workout and exercise entry. Editing one changes that workout's date and
+heaviest set only; deleting removes only that entry. Simulator: editing the
+newest point to 137.5 changed that one set; the other seven workouts kept
+their weights.
+
+**Also fixed:**
+- The history list and edit sheet cut weights to whole numbers, so saving the
+  sheet unchanged dropped decimals from unit conversion.
+- The chart was keyed by date, which broke with two workouts on one date.
+- The workout clock wrapped onto two lines past 99 minutes; it now shows hours.
+
+**Upgrade check (simulator, 2026-12-20):** the Stage 3 app's schema-2 files,
+including a workout in progress, loaded unchanged with no backups. Each file
+became schema 3 at its next save.
 
 ---
 
