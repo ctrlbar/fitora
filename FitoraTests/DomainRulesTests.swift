@@ -120,3 +120,18 @@ final class TutorialFlowTests: XCTestCase {
         XCTAssertTrue(progress.hasSeenTutorialPrompt)
     }
 }
+
+final class SetCountTests: XCTestCase {
+    private func exercise(_ weights: [Double?]) -> Exercise {
+        Exercise(name: "X", category: "", sets: weights.map { WorkoutSet(reps: 8, weight: $0, type: .working) })
+    }
+
+    func testWeightedExerciseCountsOnlySetsWithAWeight() {
+        XCTAssertEqual(exercise([100, nil, nil]).performedSetsLabel, "1 set")
+        XCTAssertEqual(exercise([100, 0, 105]).performedSetsLabel, "2 sets")
+    }
+
+    func testBodyweightExerciseCountsEverySet() {
+        XCTAssertEqual(exercise([nil, nil, nil]).performedSetsLabel, "3 sets")
+    }
+}

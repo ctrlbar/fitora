@@ -61,7 +61,7 @@ struct WorkoutSummaryView: View {
                                     VStack(alignment: .leading) {
                                         Text(exercise.name)
                                             .font(.headline)
-                                        Text("\(exercise.sets.count) sets")
+                                        Text(exercise.performedSetsLabel)
                                             .font(.caption)
                                             .foregroundColor(.secondary)
                                     }
