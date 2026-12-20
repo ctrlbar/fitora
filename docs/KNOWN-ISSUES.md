@@ -30,16 +30,16 @@ Each issue keeps its ID even if its priority changes, so references stay valid.
 | H2 | Medium | **Fixed** (Stage 1) | Sample routines get new IDs on every regeneration, and notes are cleared on every launch |
 | H3 | High | **Fixed** (Stage 2) | Switching units relabels stored weights without converting them |
 | H4 | High | Code-traced | History matches exercises and routines by name, so renaming splits history (planned as schema v3) |
-| H5 | High | Code-traced | One 1,036-line view model owns everything, so its logic can't be tested in isolation |
-| H6 | High | Code-traced | The rest timer drifts while scrolling, ignores +/-5 s changes, and restarts at 0 |
-| H7 | High | Code-traced | The exercise catalog is fully re-downloaded (hundreds of requests), twice, with no cache |
+| H5 | High | **Addressed** (Stage 3) | One 1,036-line view model owned everything. Timer, catalog and pure rules split out; data + session stay together (ADR 0002) |
+| H6 | High | **Fixed** (Stage 3) | The rest timer drifts while scrolling, ignores +/-5 s changes, and restarts at 0 |
+| H7 | High | **Fixed** (Stage 3) | The exercise catalog is fully re-downloaded (hundreds of requests), twice, with no cache |
 | H8 | High | Partly addressed | No tests at the baseline. Stage 0 added a test target and CI |
 | M1 | Medium | **Fixed** (Stage 1) | Deleting a routine mid-workout makes Finish silently discard the workout |
 | M2 | Medium | Code-traced | Editing one chart point overwrites every set of every workout that day |
 | M3 | Medium | **Fixed** (Stage 1) | Finishing a workout can replace a manual entry for the same routine and day |
 | M4 | Medium | **Fixed** (Stage 2) | UI state (`isExpanded`, `isCompleted`) is persisted inside domain models |
 | M5 | Medium | Code-traced | PR rule counts warm-up and unfinished sets and ignores reps |
-| M6 | Medium | Code-traced | Errors are swallowed by `try?`. Debug `print` calls ship in release builds |
+| M6 | Medium | Partly fixed | Errors are swallowed by `try?`. Debug `print` calls ship in release builds (PR-detection prints removed in Stage 3) |
 | M7 | Medium | **Fixed** (Stage 2) | Session recovery partly relies on `willTerminate`, which iOS often doesn't send |
 | M8 | Medium | Code-traced | No accessibility labels. Icon-only buttons are unlabeled for VoiceOver |
 | L1 | Low | Confirmed | The summary counts sets with no weight as performed ("3 sets") |
@@ -267,6 +267,32 @@ All of it was in the new files, schema version 2, with no backups needed. A
 workout then saved 135 kg to the session while the template kept 130 until
 Finish; after Finish, history and the template both had 135, and the summary
 showed the PR.
+
+---
+
+## Stage 3 fixes
+
+**H6: rest timer.** The timer stored a countdown and subtracted 1 per tick, in
+a run-loop mode that pauses while scrolling. Now `RestTimer` stores when the
+rest ends and computes what's left, so late ticks can't make it drift; its
+ticker also runs while scrolling. +/-5 s while running moves the end time and
+the notification. After a rest, Start uses the chosen length (it used to start
+at 0). Tests: `RestTimerTests`. Simulator: 15 s +5 counted down from 20, then
+showed 00:15 ready for the next rest.
+
+**H7: exercise catalog.** One `ExerciseCatalog`, shared by the Exercises tab and
+the Add Exercise sheet, cached in Caches/Fitora and refreshed weekly. The
+per-exercise requests to the second source run 8 at a time instead of all at
+once. Tests: `ExerciseCatalogTests`. Simulator: first download about 20 s;
+after a relaunch, both screens listed exercises at once with no download.
+
+**H5: the view model.** The rest timer, the clock, the catalog, PR rules and
+tutorial navigation moved out (ADR 0002 explains what moved and what stayed).
+The clock and rest timer no longer redraw every tab once a second.
+
+**Noticed, not fixed:** `deleteHistoryItem` finds workouts by exact date, and
+`updateHistoryItem` changes every workout on the same day (M2). Both belong
+with the schema v3 change (H4), which gives history entries stable IDs.
 
 ---
 
