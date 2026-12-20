@@ -54,7 +54,10 @@ class FitoraTestCase: XCTestCase {
             .filter { $0 }
             .first()
             .sink { _ in loaded.fulfill() }
-        await fulfillment(of: [loaded], timeout: 5)
+        // Loading normally takes milliseconds, but it is queued on the main thread,
+        // which a busy CI runner can stall for several seconds (a 5 s limit failed
+        // once on CI). A generous limit only costs time when the test fails anyway.
+        await fulfillment(of: [loaded], timeout: 30)
         cancellable.cancel()
     }
 
