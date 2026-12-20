@@ -48,7 +48,13 @@ struct WorkoutSet: Identifiable, Codable, Hashable {
 
 struct Exercise: Identifiable, Codable, Hashable {
     var id = UUID()
+    /// The name shown, which the user can change.
     var name: String
+    /// The name the exercise was added under (from the catalog, a custom
+    /// exercise or a built-in). Never changed by a rename. History, charts and
+    /// PRs group by it, so renaming an exercise in a routine keeps its history
+    /// together, and the catalog's exercise page finds it (H4).
+    var baseName: String
     var category: String
     var target: String?
     var notes: String = ""
@@ -59,18 +65,36 @@ struct Exercise: Identifiable, Codable, Hashable {
     
     enum CodingKeys: String, CodingKey {
         // `isExpanded` was saved by v1.2; it is now view state and ignored when decoding.
-        case id, name, category, target, notes, sets, imagePaths, isCompleted, isTimeBased
+        case id, name, baseName, category, target, notes, sets, imagePaths, isCompleted, isTimeBased
     }
     
-    init(id: UUID = UUID(), name: String, category: String, target: String? = nil, notes: String = "", sets: [WorkoutSet] = [], imagePaths: [String] = [], isTimeBased: Bool = false) {
+    init(id: UUID = UUID(), name: String, baseName: String? = nil, category: String, target: String? = nil, notes: String = "", sets: [WorkoutSet] = [], imagePaths: [String] = [], isTimeBased: Bool = false) {
         self.id = id
         self.name = name
+        self.baseName = baseName ?? name
         self.category = category
         self.target = target
         self.notes = notes
         self.sets = sets
         self.imagePaths = imagePaths
         self.isTimeBased = isTimeBased
+    }
+
+    /// Reads every saved format. Data from before schema 3 has no `baseName`;
+    /// nothing tracked renames then, so the current name is the best base name.
+    /// Fields added after v1.2 default the same way.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        name = try c.decode(String.self, forKey: .name)
+        baseName = try c.decodeIfPresent(String.self, forKey: .baseName) ?? name
+        category = try c.decode(String.self, forKey: .category)
+        target = try c.decodeIfPresent(String.self, forKey: .target)
+        notes = try c.decodeIfPresent(String.self, forKey: .notes) ?? ""
+        sets = try c.decodeIfPresent([WorkoutSet].self, forKey: .sets) ?? []
+        imagePaths = try c.decodeIfPresent([String].self, forKey: .imagePaths) ?? []
+        isCompleted = try c.decodeIfPresent(Bool.self, forKey: .isCompleted) ?? false
+        isTimeBased = try c.decodeIfPresent(Bool.self, forKey: .isTimeBased) ?? false
     }
 }
 

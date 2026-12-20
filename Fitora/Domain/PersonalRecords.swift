@@ -3,16 +3,30 @@ import Foundation
 /// Personal-record and per-exercise history rules, as pure functions of the
 /// workout log. They used to be private view model methods (with debug prints),
 /// testable only by running a whole workout through the view model.
+/// One point of an exercise's progress chart: its heaviest weight in one
+/// workout. It carries the IDs of the workout and the exercise entry, so an edit
+/// or delete changes exactly that entry (M2: edits used to match by date).
+struct ExerciseHistoryPoint: Identifiable, Hashable {
+    let workoutID: UUID
+    let exerciseID: UUID
+    let date: Date
+    let weight: Double
+
+    var id: String { "\(workoutID)/\(exerciseID)" }
+}
+
 enum PersonalRecords {
 
-    /// The heaviest weight logged for `exerciseName` in each workout that has it,
-    /// oldest first. Workouts where it had no weight are left out.
-    static func bestWeightPerWorkout(for exerciseName: String,
-                                     in history: [CompletedWorkout]) -> [(date: Date, weight: Double)] {
-        history.compactMap { workout -> (date: Date, weight: Double)? in
-            guard let exercise = workout.exercises.first(where: { $0.name == exerciseName }) else { return nil }
+    /// The heaviest weight logged for the exercise with this base name in each
+    /// workout that has it, oldest first. Workouts where it had no weight are
+    /// left out. Matches `baseName`, so renamed entries are included (H4).
+    static func history(for baseName: String, in workouts: [CompletedWorkout]) -> [ExerciseHistoryPoint] {
+        workouts.compactMap { workout -> ExerciseHistoryPoint? in
+            guard let exercise = workout.exercises.first(where: { $0.baseName == baseName }) else { return nil }
             let best = heaviestWeight(in: exercise)
-            return best > 0 ? (workout.date, best) : nil
+            guard best > 0 else { return nil }
+            return ExerciseHistoryPoint(workoutID: workout.id, exerciseID: exercise.id,
+                                        date: workout.date, weight: best)
         }
         .sorted { $0.date < $1.date }
     }
@@ -27,7 +41,7 @@ enum PersonalRecords {
             guard exercise.isCompleted, !exercise.isTimeBased else { return nil }
             let weight = heaviestWeight(in: exercise)
             guard weight > 0,
-                  let previousBest = bestWeightPerWorkout(for: exercise.name, in: history).map(\.weight).max(),
+                  let previousBest = Self.history(for: exercise.baseName, in: history).map(\.weight).max(),
                   weight > previousBest else { return nil }
             return PRRecord(exerciseName: exercise.name, weight: weight, previousBest: previousBest)
         }

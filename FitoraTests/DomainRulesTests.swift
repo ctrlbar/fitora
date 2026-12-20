@@ -22,7 +22,7 @@ final class PersonalRecordRulesTests: XCTestCase {
             workout(2, [exercise("Squat", [nil])]),
             workout(4, [exercise("Bench", [60])]),
         ]
-        let best = PersonalRecords.bestWeightPerWorkout(for: "Squat", in: history)
+        let best = PersonalRecords.history(for: "Squat", in: history)
         XCTAssertEqual(best.map(\.weight), [90, 110])
     }
 

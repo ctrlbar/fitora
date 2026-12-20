@@ -436,42 +436,35 @@ class FitoraViewModel: ObservableObject {
         saveHistory()
     }
     
-    func getExerciseHistory(name: String) -> [(Date, Double)] {
-        PersonalRecords.bestWeightPerWorkout(for: name, in: workoutHistory).map { ($0.date, $0.weight) }
+    /// The progress chart points for an exercise, by the name it was added under.
+    func exerciseHistory(for baseName: String) -> [ExerciseHistoryPoint] {
+        PersonalRecords.history(for: baseName, in: workoutHistory)
     }
 
-    func deleteHistoryItem(at offsets: IndexSet, for exerciseName: String) {
-        let history = getExerciseHistory(name: exerciseName)
-        let itemsToDelete = offsets.map { history[$0] }
-        
-        for item in itemsToDelete {
-            if let index = workoutHistory.firstIndex(where: { $0.date == item.0 }) {
-                if let exerciseIndex = workoutHistory[index].exercises.firstIndex(where: { $0.name == exerciseName }) {
-                    workoutHistory[index].exercises.remove(at: exerciseIndex)
-                    if workoutHistory[index].exercises.isEmpty {
-                        workoutHistory.remove(at: index)
-                    }
-                }
-            }
+    /// Removes the exercise this point stands for from its workout, and the
+    /// workout too if nothing else is left in it.
+    func deleteHistoryPoint(_ point: ExerciseHistoryPoint) {
+        guard let w = workoutHistory.firstIndex(where: { $0.id == point.workoutID }) else { return }
+        workoutHistory[w].exercises.removeAll { $0.id == point.exerciseID }
+        if workoutHistory[w].exercises.isEmpty {
+            workoutHistory.remove(at: w)
         }
         saveHistory()
     }
-    
-    func updateHistoryItem(oldDate: Date, newDate: Date, newWeight: Double, for exerciseName: String) {
-        // Find all workouts that match the old date and contain the exercise
-        let calendar = Calendar.current
-        for index in workoutHistory.indices {
-            if calendar.isDate(workoutHistory[index].date, inSameDayAs: oldDate) {
-                if let exerciseIndex = workoutHistory[index].exercises.firstIndex(where: { $0.name == exerciseName }) {
-                    // Update weight for all sets in that exercise
-                    for setIndex in workoutHistory[index].exercises[exerciseIndex].sets.indices {
-                        workoutHistory[index].exercises[exerciseIndex].sets[setIndex].weight = newWeight
-                    }
-                    // Also update the date of the workout itself if it changed
-                    workoutHistory[index].date = newDate
-                }
-            }
+
+    /// Changes the date of the point's workout, and the weight of the set the
+    /// point shows: its heaviest. Other sets and other workouts are untouched.
+    /// (This used to set every set of every same-day workout with that
+    /// exercise to the new weight, and move all of them to the new date: M2.)
+    func updateHistoryPoint(_ point: ExerciseHistoryPoint, date: Date, weight: Double) {
+        guard let w = workoutHistory.firstIndex(where: { $0.id == point.workoutID }),
+              let e = workoutHistory[w].exercises.firstIndex(where: { $0.id == point.exerciseID }) else { return }
+        let sets = workoutHistory[w].exercises[e].sets
+        if let heaviest = sets.indices.max(by: { (sets[$0].weight ?? -1) < (sets[$1].weight ?? -1) }),
+           sets[heaviest].weight != nil {
+            workoutHistory[w].exercises[e].sets[heaviest].weight = weight
         }
+        workoutHistory[w].date = date
         saveHistory()
     }
 

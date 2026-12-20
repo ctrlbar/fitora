@@ -5,7 +5,7 @@ struct ExerciseDetailView: View {
     @ObservedObject var fitoraViewModel: FitoraViewModel
     let exercise: ExerciseDB
     
-    @State private var editingHistoryWrapper: HistoryItemWrapper?
+    @State private var editingPoint: ExerciseHistoryPoint?
     @State private var isGraphExpanded = false
     @State private var selectedRange: GraphRange = .thirtyDays
     @State private var isAddingHistory = false
@@ -84,14 +84,13 @@ struct ExerciseDetailView: View {
         }
         .navigationTitle(exercise.name)
         .navigationBarTitleDisplayMode(.inline)
-        .sheet(item: $editingHistoryWrapper) { wrapper in
+        .sheet(item: $editingPoint) { point in
             EditExerciseHistoryView(
                 fitoraViewModel: fitoraViewModel,
-                exerciseName: exercise.name,
-                item: (wrapper.date, wrapper.weight),
+                point: point,
                 isPresented: Binding(
-                    get: { editingHistoryWrapper != nil },
-                    set: { if !$0 { editingHistoryWrapper = nil } }
+                    get: { editingPoint != nil },
+                    set: { if !$0 { editingPoint = nil } }
                 )
             )
         }
@@ -99,7 +98,7 @@ struct ExerciseDetailView: View {
             ExpandedChartView(
                 fitoraViewModel: fitoraViewModel,
                 exerciseName: exercise.name,
-                history: fitoraViewModel.getExerciseHistory(name: exercise.name)
+                history: fitoraViewModel.exerciseHistory(for: exercise.name)
             )
         }
     }
@@ -155,8 +154,8 @@ struct ExerciseDetailView: View {
             .pickerStyle(SegmentedPickerStyle())
             .padding(.bottom, 8)
             
-            let allHistory: [(Date, Double)] = fitoraViewModel.getExerciseHistory(name: exercise.name)
-            let history: [(Date, Double)] = filterHistory(allHistory, range: selectedRange)
+            let allHistory: [ExerciseHistoryPoint] = fitoraViewModel.exerciseHistory(for: exercise.name)
+            let history: [ExerciseHistoryPoint] = filterHistory(allHistory, range: selectedRange)
             
             if history.isEmpty {
                 emptyChartPlaceholder
@@ -195,10 +194,10 @@ struct ExerciseDetailView: View {
     }
     
     @ViewBuilder
-    private func chartWithHistory(_ history: [(Date, Double)]) -> some View {
+    private func chartWithHistory(_ history: [ExerciseHistoryPoint]) -> some View {
         // Precompute and annotate types to help the type-checker
-        let dates: [Date] = history.map { $0.0 }
-        let weights: [Double] = history.map { $0.1 }
+        let dates: [Date] = history.map { $0.date }
+        let weights: [Double] = history.map { $0.weight }
         let actualMax: Date = max(Date(), dates.max() ?? Date())
         let minDate: Date = {
             if let days = selectedRange.days {
@@ -214,17 +213,17 @@ struct ExerciseDetailView: View {
             return minY...maxY
         }()
         
-        Chart(history, id: \.0) { item in
+        Chart(history, id: \.id) { item in
             LineMark(
-                x: .value("Date", item.0),
-                y: .value("Weight", item.1)
+                x: .value("Date", item.date),
+                y: .value("Weight", item.weight)
             )
             .interpolationMethod(.catmullRom)
             .foregroundStyle(.blue)
             
             PointMark(
-                x: .value("Date", item.0),
-                y: .value("Weight", item.1)
+                x: .value("Date", item.date),
+                y: .value("Weight", item.weight)
             )
             .foregroundStyle(.blue)
         }
@@ -235,24 +234,23 @@ struct ExerciseDetailView: View {
     }
     
     @ViewBuilder
-    private func historyList(_ history: [(Date, Double)]) -> some View {
+    private func historyList(_ history: [ExerciseHistoryPoint]) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("History")
                 .font(.headline)
             
-            ForEach(history.indices.reversed(), id: \.self) { i in
-                let item = history[i]
+            ForEach(history.reversed()) { item in
                 HStack {
                     VStack(alignment: .leading) {
-                        Text(item.0, style: .date)
+                        Text(item.date, style: .date)
                             .font(.subheadline)
                     }
                     Spacer()
-                    Text("\(Int(item.1)) \(fitoraViewModel.weightUnit)")
+                    Text("\(EditExerciseHistoryView.formatted(item.weight)) \(fitoraViewModel.weightUnit)")
                         .font(.subheadline.bold())
                     
                     Button(action: {
-                        editingHistoryWrapper = HistoryItemWrapper(date: item.0, weight: item.1)
+                        editingPoint = item
                     }) {
                         Image(systemName: "pencil")
                             .foregroundColor(.blue)
@@ -270,23 +268,24 @@ struct ExerciseDetailView: View {
     
     // MARK: - Helpers
     
-    private func filterHistory(_ history: [(Date, Double)], range: GraphRange) -> [(Date, Double)] {
+    private func filterHistory(_ history: [ExerciseHistoryPoint], range: GraphRange) -> [ExerciseHistoryPoint] {
         guard let days = range.days else { return history }
         let cutoff = Calendar.current.date(byAdding: .day, value: -days, to: Date()) ?? Date()
-        return history.filter { $0.0 >= cutoff }
+        return history.filter { $0.date >= cutoff }
     }
 }
 
-struct HistoryItemWrapper: Identifiable {
-    let id = UUID()
-    let date: Date
-    let weight: Double
-}
-
 struct EditExerciseHistoryView: View {
+    /// A weight with up to two decimals and no trailing zeros ("132.28", "100").
+    /// It used to be cut to a whole number, so saving the edit sheet without
+    /// changes dropped the decimals that unit conversion produces.
+    static func formatted(_ weight: Double) -> String {
+        let rounded = (weight * 100).rounded() / 100
+        return rounded == rounded.rounded() ? String(Int(rounded)) : String(format: "%g", rounded)
+    }
+
     @ObservedObject var fitoraViewModel: FitoraViewModel
-    let exerciseName: String
-    let item: (Date, Double)
+    let point: ExerciseHistoryPoint
     @Binding var isPresented: Bool
     
     @State private var newWeight: String = ""
@@ -306,11 +305,7 @@ struct EditExerciseHistoryView: View {
                 
                 Section {
                     Button("Delete Entry") {
-                        // Find the exact item in the flattened history and delete that entry
-                        let history = fitoraViewModel.getExerciseHistory(name: exerciseName)
-                        if let index = history.firstIndex(where: { $0.0 == item.0 && $0.1 == item.1 }) {
-                            fitoraViewModel.deleteHistoryItem(at: IndexSet(integer: index), for: exerciseName)
-                        }
+                        fitoraViewModel.deleteHistoryPoint(point)
                         isPresented = false
                     }
                     .foregroundColor(.red)
@@ -324,7 +319,7 @@ struct EditExerciseHistoryView: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
                         if let weight = Double(newWeight) {
-                            fitoraViewModel.updateHistoryItem(oldDate: item.0, newDate: newDate, newWeight: weight, for: exerciseName)
+                            fitoraViewModel.updateHistoryPoint(point, date: newDate, weight: weight)
                         }
                         isPresented = false
                     }
@@ -337,8 +332,8 @@ struct EditExerciseHistoryView: View {
                 }
             }
             .onAppear {
-                newWeight = "\(Int(item.1))"
-                newDate = item.0
+                newWeight = Self.formatted(point.weight)
+                newDate = point.date
             }
         }
     }
@@ -392,7 +387,7 @@ struct AddExerciseHistoryView: View {
 struct ExpandedChartView: View {
     @ObservedObject var fitoraViewModel: FitoraViewModel
     let exerciseName: String
-    let history: [(Date, Double)]
+    let history: [ExerciseHistoryPoint]
     @Environment(\.dismiss) var dismiss
     @State private var selectedRange: GraphRange = .allTime
     
@@ -407,9 +402,9 @@ struct ExpandedChartView: View {
                 .pickerStyle(SegmentedPickerStyle())
                 .padding()
                 
-                let filteredHistory: [(Date, Double)] = filterHistory(history, range: selectedRange)
-                let dates: [Date] = filteredHistory.map { $0.0 }
-                let weights: [Double] = filteredHistory.map { $0.1 }
+                let filteredHistory: [ExerciseHistoryPoint] = filterHistory(history, range: selectedRange)
+                let dates: [Date] = filteredHistory.map { $0.date }
+                let weights: [Double] = filteredHistory.map { $0.weight }
                 let actualMax: Date = max(Date(), dates.max() ?? Date())
                 let minDate: Date = {
                     if let days = selectedRange.days {
@@ -425,17 +420,17 @@ struct ExpandedChartView: View {
                     return minY...maxY
                 }()
 
-                Chart(filteredHistory, id: \.0) { item in
+                Chart(filteredHistory, id: \.id) { item in
                     LineMark(
-                        x: .value("Date", item.0),
-                        y: .value("Weight", item.1)
+                        x: .value("Date", item.date),
+                        y: .value("Weight", item.weight)
                     )
                     .interpolationMethod(.catmullRom)
                     .foregroundStyle(.blue)
                     
                     PointMark(
-                        x: .value("Date", item.0),
-                        y: .value("Weight", item.1)
+                        x: .value("Date", item.date),
+                        y: .value("Weight", item.weight)
                     )
                     .foregroundStyle(.blue)
                 }
@@ -454,10 +449,10 @@ struct ExpandedChartView: View {
         }
     }
     
-    private func filterHistory(_ history: [(Date, Double)], range: GraphRange) -> [(Date, Double)] {
+    private func filterHistory(_ history: [ExerciseHistoryPoint], range: GraphRange) -> [ExerciseHistoryPoint] {
         guard let days = range.days else { return history }
         let cutoff = Calendar.current.date(byAdding: .day, value: -days, to: Date()) ?? Date()
-        return history.filter { $0.0 >= cutoff }
+        return history.filter { $0.date >= cutoff }
     }
 }
 

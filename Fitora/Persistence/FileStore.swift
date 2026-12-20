@@ -15,7 +15,12 @@ final class FileStore {
 
     /// The schema version this build reads and writes.
     /// 1 was the v1.2 UserDefaults format; 2 is the first file-based format.
-    static let currentSchemaVersion = 2
+    /// 3 adds `Exercise.baseName`, so history follows an exercise across renames.
+    /// Older files are read as they are: fields they lack get defaults when
+    /// decoding (see `Exercise.init(from:)`), and the next save writes the
+    /// current version. An older build that finds a newer file backs it up
+    /// instead of overwriting it.
+    static let currentSchemaVersion = 3
 
     let directory: URL
     private let fileManager = FileManager.default
@@ -122,7 +127,7 @@ final class FileStore {
     private static let decoder = JSONDecoder()
 }
 
-/// The wrapper every store file is saved in: `{"schemaVersion": 2, "data": ...}`.
+/// The wrapper every store file is saved in: `{"schemaVersion": 3, "data": ...}`.
 private struct Envelope<T> {
     let schemaVersion: Int
     let data: T
