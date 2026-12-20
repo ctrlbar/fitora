@@ -372,38 +372,8 @@ class FitoraViewModel: ObservableObject {
         // Filter only completed exercises
         let completedExercises = day.exercises.filter { $0.isCompleted }
 
-        // Detect PRs for completed exercises
-        var prExercises: [PRRecord] = []
-        print("🔍 PR Detection: Checking \(completedExercises.count) completed exercises")
-
-        for exercise in completedExercises {
-            print("  📝 Exercise: \(exercise.name)")
-
-            // Skip time-based exercises (cardio)
-            guard !exercise.isTimeBased else {
-                print("    ⏭️  Skipped (time-based)")
-                continue
-            }
-
-            let maxWeight = exercise.sets.compactMap { $0.weight }.max() ?? 0
-            print("    ⚖️  Max weight this workout: \(maxWeight)")
-
-            if maxWeight > 0 {
-                let (isPR, previousBest) = checkForPersonalRecord(exerciseName: exercise.name, newWeight: maxWeight)
-                print("    📊 Previous best: \(previousBest ?? 0), Is PR: \(isPR)")
-
-                if isPR, let previous = previousBest {
-                    print("    🎉 PR DETECTED!")
-                    prExercises.append(PRRecord(
-                        exerciseName: exercise.name,
-                        weight: maxWeight,
-                        previousBest: previous
-                    ))
-                }
-            }
-        }
-
-        print("✅ Total PRs detected: \(prExercises.count)")
+        // Compared with the history before this workout is added.
+        let prExercises = PersonalRecords.detect(in: completedExercises, comparedWith: workoutHistory)
 
         // Store PRs for display in summary
         lastPRRecords = prExercises
@@ -472,37 +442,7 @@ class FitoraViewModel: ObservableObject {
     }
     
     func getExerciseHistory(name: String) -> [(Date, Double)] {
-        var history: [(Date, Double)] = []
-        for workout in workoutHistory {
-            if let exercise = workout.exercises.first(where: { $0.name == name }) {
-                let maxWeight = exercise.sets.compactMap { $0.weight }.max() ?? 0
-                if maxWeight > 0 {
-                    history.append((workout.date, maxWeight))
-                }
-            }
-        }
-        return history.sorted { $0.0 < $1.0 }
-    }
-
-    private func checkForPersonalRecord(exerciseName: String, newWeight: Double) -> (isPR: Bool, previousBest: Double?) {
-        let history = getExerciseHistory(name: exerciseName)
-        print("      🔎 History for '\(exerciseName)': \(history.count) workouts")
-
-        // Only show PR if user has previously logged this exercise
-        guard !history.isEmpty else {
-            print("      ❌ No history - first time doing this exercise")
-            return (false, nil)  // First time doing this exercise, don't show PR
-        }
-
-        // Get all historical max weights and find the overall best
-        let allMaxWeights = history.map { $0.1 }
-        let previousMax = allMaxWeights.max() ?? 0
-        print("      📈 Historical weights: \(allMaxWeights)")
-        print("      🏆 Previous max: \(previousMax), New weight: \(newWeight)")
-
-        let isPR = newWeight > previousMax
-
-        return (isPR, previousMax > 0 ? previousMax : nil)
+        PersonalRecords.bestWeightPerWorkout(for: name, in: workoutHistory).map { ($0.date, $0.weight) }
     }
 
     func deleteHistoryItem(at offsets: IndexSet, for exerciseName: String) {
@@ -738,96 +678,34 @@ class FitoraViewModel: ObservableObject {
         saveRoutines()
     }
 
-    // MARK: - Tutorial Management
+    // MARK: - Tutorial (rules in TutorialFlow.swift; progress is saved with the profile)
     func startTutorial() {
-        userProfile.tutorialProgress.hasStartedTutorial = true
-        userProfile.tutorialProgress.currentSection = .introduction
-        userProfile.tutorialProgress.currentStepIndex = 0
-        userProfile.tutorialProgress.hasSeenTutorialPrompt = true
+        userProfile.tutorialProgress.start()
         saveProfile()
     }
 
     func advanceTutorialStep() {
-        guard let currentSection = userProfile.tutorialProgress.currentSection else { return }
-        let steps = TutorialData.steps(for: currentSection)
-
-        if userProfile.tutorialProgress.currentStepIndex < steps.count - 1 {
-            // Move to next step in current section
-            userProfile.tutorialProgress.currentStepIndex += 1
-        } else {
-            // Move to next section
-            moveToNextTutorialSection()
-        }
+        userProfile.tutorialProgress.advance()
         saveProfile()
     }
 
     func goBackTutorialStep() {
-        guard let currentSection = userProfile.tutorialProgress.currentSection else { return }
-
-        if userProfile.tutorialProgress.currentStepIndex > 0 {
-            // Go back one step in current section
-            userProfile.tutorialProgress.currentStepIndex -= 1
-        } else {
-            // Go back to previous section
-            moveToPreviousTutorialSection()
-        }
+        userProfile.tutorialProgress.goBack()
         saveProfile()
     }
 
-    private func moveToPreviousTutorialSection() {
-        guard let current = userProfile.tutorialProgress.currentSection else { return }
-
-        if let currentIndex = TutorialSection.allCases.firstIndex(of: current),
-           currentIndex > 0 {
-            let previousSection = TutorialSection.allCases[currentIndex - 1]
-            userProfile.tutorialProgress.currentSection = previousSection
-            let steps = TutorialData.steps(for: previousSection)
-            userProfile.tutorialProgress.currentStepIndex = max(0, steps.count - 1)
-        }
-        // If already at first section, stay at first step
-    }
-
     func skipTutorial() {
-        userProfile.tutorialProgress.hasCompletedTutorial = true
-        userProfile.tutorialProgress.hasSeenTutorialPrompt = true
-        userProfile.tutorialProgress.currentSection = nil
+        userProfile.tutorialProgress.skip()
         saveProfile()
     }
 
     func restartTutorial() {
         userProfile.tutorialProgress = TutorialProgress()
-        userProfile.tutorialProgress.hasSeenTutorialPrompt = false
         saveProfile()
         shouldShowTutorialPrompt = true
     }
 
-    private func moveToNextTutorialSection() {
-        guard let current = userProfile.tutorialProgress.currentSection else { return }
+    var currentTutorialStep: TutorialStep? { userProfile.tutorialProgress.currentStep }
 
-        // Mark current section as completed
-        userProfile.tutorialProgress.completedSections.insert(current.rawValue)
-
-        // Find next section
-        if let currentIndex = TutorialSection.allCases.firstIndex(of: current),
-           currentIndex < TutorialSection.allCases.count - 1 {
-            userProfile.tutorialProgress.currentSection = TutorialSection.allCases[currentIndex + 1]
-            userProfile.tutorialProgress.currentStepIndex = 0
-        } else {
-            // Tutorial complete
-            userProfile.tutorialProgress.hasCompletedTutorial = true
-            userProfile.tutorialProgress.currentSection = nil
-        }
-    }
-
-    var currentTutorialStep: TutorialStep? {
-        guard let section = userProfile.tutorialProgress.currentSection else { return nil }
-        let steps = TutorialData.steps(for: section)
-        guard userProfile.tutorialProgress.currentStepIndex < steps.count else { return nil }
-        return steps[userProfile.tutorialProgress.currentStepIndex]
-    }
-
-    var isTutorialActive: Bool {
-        userProfile.tutorialProgress.hasStartedTutorial &&
-        !userProfile.tutorialProgress.hasCompletedTutorial
-    }
+    var isTutorialActive: Bool { userProfile.tutorialProgress.isActive }
 }
