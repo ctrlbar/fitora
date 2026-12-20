@@ -5,13 +5,13 @@ import UserNotifications
 
 /// Schedules the "rest is over" notification for when the app is in the background.
 /// A protocol so tests can check scheduling without the system notification center.
-protocol RestNotificationScheduling {
+nonisolated protocol RestNotificationScheduling {
     func scheduleRestEnd(in seconds: TimeInterval)
     func cancelRestEnd()
 }
 
 /// The real scheduler, backed by `UNUserNotificationCenter`.
-struct RestNotificationScheduler: RestNotificationScheduling {
+nonisolated struct RestNotificationScheduler: RestNotificationScheduling {
     private static let identifier = "restTimer"
 
     func scheduleRestEnd(in seconds: TimeInterval) {
@@ -24,7 +24,8 @@ struct RestNotificationScheduler: RestNotificationScheduling {
             content.body = "Your rest period is over. Ready for the next set!"
             content.sound = .default
             let trigger = UNTimeIntervalNotificationTrigger(timeInterval: max(seconds, 1), repeats: false)
-            center.add(UNNotificationRequest(identifier: Self.identifier, content: content, trigger: trigger))
+            UNUserNotificationCenter.current()
+                .add(UNNotificationRequest(identifier: Self.identifier, content: content, trigger: trigger))
         }
     }
 

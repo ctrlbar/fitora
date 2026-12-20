@@ -13,11 +13,13 @@ struct FitoraApp: App {
     /// views that need them. Tests create their own instead.
     @StateObject private var viewModel = FitoraViewModel()
     @StateObject private var restTimer = RestTimer()
+    @StateObject private var catalog = ExerciseCatalog()
 
     var body: some Scene {
         WindowGroup {
             ContentView(viewModel: viewModel)
                 .environmentObject(restTimer)
+                .environmentObject(catalog)
         }
     }
 }

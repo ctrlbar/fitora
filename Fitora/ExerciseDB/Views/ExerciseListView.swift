@@ -2,16 +2,17 @@ import SwiftUI
 
 struct ExerciseListView: View {
     @ObservedObject var fitoraViewModel: FitoraViewModel
-    @StateObject private var viewModel = ExerciseViewModel()
+    @EnvironmentObject private var catalog: ExerciseCatalog
+    @State private var searchText = ""
     @State private var selectedImageURLs: [URL]?
     @State private var showingCreateCustom = false
     
     var body: some View {
         NavigationView {
             Group {
-                if viewModel.isLoading {
+                if catalog.isLoading {
                     ProgressView("Fetching Exercises...")
-                } else if let error = viewModel.errorMessage {
+                } else if let error = catalog.errorMessage {
                     VStack(spacing: 16) {
                         Image(systemName: "exclamationmark.triangle")
                             .font(.largeTitle)
@@ -19,7 +20,7 @@ struct ExerciseListView: View {
                         Text(error)
                             .multilineTextAlignment(.center)
                         Button("Retry") {
-                            Task { await viewModel.loadExercises() }
+                            Task { await catalog.reload() }
                         }
                         .buttonStyle(.borderedProminent)
                     }
@@ -79,7 +80,7 @@ struct ExerciseListView: View {
                             }
                         }
                         LazyVStack(spacing: 0) {
-                            ForEach(viewModel.filteredExercises) { exercise in
+                            ForEach(ExerciseSearch.filter(catalog.exercises, by: searchText)) { exercise in
                                 ExerciseRow(fitoraViewModel: fitoraViewModel, exercise: exercise) { urls in
                                     selectedImageURLs = urls
                                 }
@@ -87,7 +88,7 @@ struct ExerciseListView: View {
                             }
                         }
                     }
-                    .searchable(text: $viewModel.searchText, prompt: "Search exercises...")
+                    .searchable(text: $searchText, prompt: "Search exercises...")
                     .tutorialBeacon(isCurrentStep: fitoraViewModel.currentTutorialStep?.targetViewID == "exercise_search", showArrow: fitoraViewModel.currentTutorialStep?.showArrow ?? true, stepId: fitoraViewModel.currentTutorialStep?.id ?? "")
                 }
             }
@@ -104,7 +105,7 @@ struct ExerciseListView: View {
                 CreateCustomExerciseView(fitoraViewModel: fitoraViewModel, isPresented: $showingCreateCustom)
             }
             .task {
-                await viewModel.loadExercises()
+                await catalog.load()
             }
             .fullScreenCover(item: Binding(
                 get: { selectedImageURLs.map { IdentifiableURLs(urls: $0) } },

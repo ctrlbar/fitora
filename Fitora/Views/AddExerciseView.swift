@@ -2,7 +2,8 @@ import SwiftUI
 
 struct AddExerciseView: View {
     @ObservedObject var viewModel: FitoraViewModel
-    @StateObject private var exerciseViewModel = ExerciseViewModel()
+    @EnvironmentObject private var catalog: ExerciseCatalog
+    @State private var searchText = ""
     @State private var showingCreateCustom = false
     let routineID: UUID
     let dayID: UUID
@@ -20,7 +21,7 @@ struct AddExerciseView: View {
     var body: some View {
         NavigationView {
             Group {
-                if exerciseViewModel.isLoading {
+                if catalog.isLoading {
                     ProgressView("Loading exercises...")
                 } else {
                     List {
@@ -95,7 +96,7 @@ struct AddExerciseView: View {
                         }
 
                         Section(header: Text("Exercise DB")) {
-                            ForEach(exerciseViewModel.filteredExercises) { exercise in
+                            ForEach(ExerciseSearch.filter(catalog.exercises, by: searchText)) { exercise in
                                 Button(action: {
                                     if let day = day, let routine = routine {
                                         let newExercise = Exercise(
@@ -137,13 +138,13 @@ struct AddExerciseView: View {
                     }
                 }
             }
-            .searchable(text: $exerciseViewModel.searchText, placement: .navigationBarDrawer(displayMode: .always))
+            .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .always))
             .navigationTitle("Add Exercise")
             .toolbar {
                 Button("Cancel") { isPresented = false }
             }
             .task {
-                await exerciseViewModel.loadExercises()
+                await catalog.load()
             }
         }
     }

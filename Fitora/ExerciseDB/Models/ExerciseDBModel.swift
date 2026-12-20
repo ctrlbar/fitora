@@ -1,6 +1,6 @@
 import Foundation
 
-struct ExerciseDB: Identifiable, Decodable {
+struct ExerciseDB: Identifiable, Codable, Sendable {
     let id: String
     let name: String
     let force: String?

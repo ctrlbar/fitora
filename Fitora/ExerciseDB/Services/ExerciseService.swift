@@ -8,7 +8,7 @@ enum ExerciseServiceError: Error {
 }
 
 // Model for GitHub tree API response
-private struct GitHubTree: Decodable {
+nonisolated private struct GitHubTree: Decodable {
     let tree: [TreeNode]
 
     struct TreeNode: Decodable {
@@ -18,7 +18,7 @@ private struct GitHubTree: Decodable {
 }
 
 // Model for wrkout exercise format (slightly different from ExerciseDB)
-private struct WrkoutExercise: Decodable {
+nonisolated private struct WrkoutExercise: Decodable {
     let name: String
     let force: String?
     let level: String
@@ -48,7 +48,7 @@ private struct WrkoutExercise: Decodable {
     }
 }
 
-class ExerciseService {
+nonisolated final class ExerciseService: Sendable {
     // Primary source - has consolidated JSON
     private let yuhanasURL = URL(string: "https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/dist/exercises.json")!
 
@@ -122,18 +122,23 @@ class ExerciseService {
                 return String(components[1])
             }
 
-        // Fetch exercises concurrently in batches to avoid overwhelming the API
+        // One request per exercise, at most `maxConcurrentRequests` at a time.
+        // (It used to start all of them at once: hundreds of simultaneous requests.)
+        let maxConcurrentRequests = 8
         return await withTaskGroup(of: ExerciseDB?.self) { group in
-            for folderName in exerciseFolders {
-                group.addTask {
-                    await self.fetchWrkoutExercise(folderName: folderName)
-                }
+            var pending = exerciseFolders.makeIterator()
+            for _ in 0..<maxConcurrentRequests {
+                guard let folderName = pending.next() else { break }
+                group.addTask { await self.fetchWrkoutExercise(folderName: folderName) }
             }
 
             var exercises: [ExerciseDB] = []
             for await exercise in group {
                 if let exercise = exercise {
                     exercises.append(exercise)
+                }
+                if let folderName = pending.next() {
+                    group.addTask { await self.fetchWrkoutExercise(folderName: folderName) }
                 }
             }
             return exercises
