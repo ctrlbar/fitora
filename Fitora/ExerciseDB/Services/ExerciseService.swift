@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 enum ExerciseServiceError: Error {
     case invalidURL
@@ -49,6 +50,8 @@ nonisolated private struct WrkoutExercise: Decodable {
 }
 
 nonisolated final class ExerciseService: Sendable {
+    private static let logger = Logger(subsystem: "Fitora", category: "ExerciseService")
+
     // Primary source - has consolidated JSON
     private let yuhanasURL = URL(string: "https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/dist/exercises.json")!
 
@@ -61,9 +64,17 @@ nonisolated final class ExerciseService: Sendable {
         async let yuhanasResult = fetchFromYuhonas()
         async let wrkoutResult = fetchFromWrkout()
 
-        // Get results, handling failures gracefully
-        let yuhanasExercises = (try? await yuhanasResult) ?? []
-        let wrkoutExercises = (try? await wrkoutResult) ?? []
+        // Either source may fail; use what arrived, and log what didn't.
+        let yuhanasExercises: [ExerciseDB]
+        do { yuhanasExercises = try await yuhanasResult } catch {
+            Self.logger.error("First exercise source failed: \(String(describing: error), privacy: .public)")
+            yuhanasExercises = []
+        }
+        let wrkoutExercises: [ExerciseDB]
+        do { wrkoutExercises = try await wrkoutResult } catch {
+            Self.logger.error("Second exercise source failed: \(String(describing: error), privacy: .public)")
+            wrkoutExercises = []
+        }
 
         // Merge results - yuhonas first, then add unique wrkout exercises
         var allExercises = yuhanasExercises

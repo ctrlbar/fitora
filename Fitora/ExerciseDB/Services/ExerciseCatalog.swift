@@ -102,8 +102,14 @@ final class ExerciseCatalog: ObservableObject {
     }
 
     private func readCache() -> Cache? {
-        guard let data = try? Data(contentsOf: cacheURL) else { return nil }
-        return try? JSONDecoder().decode(Cache.self, from: data)
+        guard let data = try? Data(contentsOf: cacheURL) else { return nil } // no cache yet
+        do {
+            return try JSONDecoder().decode(Cache.self, from: data)
+        } catch {
+            // Only a cache: it will be downloaded again.
+            Self.logger.error("Exercise cache unreadable: \(String(describing: error), privacy: .public)")
+            return nil
+        }
     }
 
     private func writeCache(_ exercises: [ExerciseDB]) {

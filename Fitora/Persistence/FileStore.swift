@@ -24,6 +24,9 @@ final class FileStore {
 
     let directory: URL
     private let fileManager = FileManager.default
+    /// Files that exist but couldn't be read this session. Saving over them is
+    /// refused: the app would be saving data that started from "nothing".
+    private var unreadableFiles: Set<String> = []
     private static let logger = Logger(subsystem: "Fitora", category: "FileStore")
 
     init(directory: URL) {
@@ -47,7 +50,17 @@ final class FileStore {
     /// couldn't be read (in which case the file has been backed up).
     func load<T: Decodable>(_ type: T.Type, from name: String) -> T? {
         let url = fileURL(name)
-        guard let data = try? Data(contentsOf: url) else { return nil }
+        guard fileManager.fileExists(atPath: url.path) else { return nil }
+        let data: Data
+        do {
+            data = try Data(contentsOf: url)
+        } catch {
+            // Exists but can't be read, e.g. iOS file protection before the first
+            // unlock. It can't be backed up either, so protect it from saves (M6).
+            Self.logger.fault("\(name, privacy: .public) exists but could not be read; saves to it are disabled: \(String(describing: error), privacy: .public)")
+            unreadableFiles.insert(name)
+            return nil
+        }
         do {
             let header = try JSONDecoder().decode(EnvelopeHeader.self, from: data)
             guard header.schemaVersion <= Self.currentSchemaVersion else {
@@ -64,6 +77,10 @@ final class FileStore {
 
     /// Saves `value` under `name`, replacing any previous value atomically.
     func save<T: Encodable>(_ value: T, to name: String) {
+        guard !unreadableFiles.contains(name) else {
+            Self.logger.error("Not saving \(name, privacy: .public): the existing file could not be read")
+            return
+        }
         do {
             let envelope = Envelope(schemaVersion: Self.currentSchemaVersion, data: value)
             try Self.encoder.encode(envelope).write(to: fileURL(name), options: [.atomic])
@@ -73,7 +90,13 @@ final class FileStore {
     }
 
     func remove(_ name: String) {
-        try? fileManager.removeItem(at: fileURL(name))
+        let url = fileURL(name)
+        guard fileManager.fileExists(atPath: url.path) else { return }
+        do {
+            try fileManager.removeItem(at: url)
+        } catch {
+            Self.logger.error("Removing \(name, privacy: .public) failed: \(String(describing: error), privacy: .public)")
+        }
     }
 
     func exists(_ name: String) -> Bool {
@@ -84,7 +107,7 @@ final class FileStore {
     /// interpret. Existing backups are never replaced.
     func writeBackup(_ data: Data, named fileName: String) {
         let url = directory.appendingPathComponent("backups", isDirectory: true)
-        try? fileManager.createDirectory(at: url, withIntermediateDirectories: true)
+        try? fileManager.createDirectory(at: url, withIntermediateDirectories: true) // a failure shows in the write below
         let target = url.appendingPathComponent(fileName)
         guard !fileManager.fileExists(atPath: target.path) else { return }
         do {
