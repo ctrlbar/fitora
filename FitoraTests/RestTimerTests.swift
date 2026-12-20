@@ -119,3 +119,13 @@ final class RestTimerTests: XCTestCase {
         XCTAssertEqual(completions, 1)
     }
 }
+
+final class TimeFormatTests: XCTestCase {
+    func testClockRoundsDownAndCountdownRoundsUp() {
+        XCTAssertEqual(TimeFormat.clock(59.6), "00:59")
+        XCTAssertEqual(TimeFormat.clock(3_725), "62:05")
+        XCTAssertEqual(TimeFormat.countdown(0.4), "00:01")
+        XCTAssertEqual(TimeFormat.countdown(60), "01:00")
+        XCTAssertEqual(TimeFormat.countdown(-3), "00:00")
+    }
+}

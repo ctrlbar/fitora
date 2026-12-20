@@ -157,12 +157,3 @@ final class RestTimer: ObservableObject {
         ticker = nil
     }
 }
-
-/// Formats seconds as mm:ss.
-enum TimeFormat {
-    /// For countdowns: rounds up, so 59.4 s left shows 01:00 and 0.4 s shows 00:01.
-    static func countdown(_ seconds: TimeInterval) -> String {
-        let total = max(0, Int(seconds.rounded(.up)))
-        return String(format: "%02d:%02d", total / 60, total % 60)
-    }
-}

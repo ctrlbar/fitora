@@ -146,7 +146,7 @@ struct WorkoutLogRow: View {
             Spacer()
             VStack(alignment: .trailing, spacing: 4) {
                 if let duration = workout.duration {
-                    Text(viewModel.formatTime(duration))
+                    Text(TimeFormat.clock(duration))
                         .font(.caption.bold())
                         .foregroundColor(.blue)
                 }

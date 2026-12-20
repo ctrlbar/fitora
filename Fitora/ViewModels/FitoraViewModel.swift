@@ -71,11 +71,6 @@ class FitoraViewModel: ObservableObject {
         return totalInches * 2.54
     }
     
-    func formatTime(_ seconds: TimeInterval) -> String {
-        let mins = Int(seconds) / 60
-        let secs = Int(seconds) % 60
-        return String(format: "%02d:%02d", mins, secs)
-    }
 
     init(store: FileStore = .appDefault(), legacyDefaults: UserDefaults = .standard) {
         self.store = store

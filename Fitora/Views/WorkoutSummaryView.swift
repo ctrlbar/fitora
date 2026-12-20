@@ -43,7 +43,7 @@ struct WorkoutSummaryView: View {
                             HStack {
                                 SummaryStat(title: "Exercises", value: "\(workout.exercises.count)", icon: "figure.strengthtraining.traditional")
                                 Divider().frame(height: 40)
-                                SummaryStat(title: "Duration", value: viewModel.formatTime(workout.duration ?? 0), icon: "stopwatch")
+                                SummaryStat(title: "Duration", value: TimeFormat.clock(workout.duration ?? 0), icon: "stopwatch")
                             }
                         }
                         .padding()
