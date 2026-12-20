@@ -51,10 +51,6 @@ class FitoraViewModel: ObservableObject {
         userProfile.unitSystem == .imperial ? "lbs" : "kg"
     }
     
-    var heightUnit: String {
-        userProfile.unitSystem == .imperial ? "ft/in" : "cm"
-    }
-    
     func formatHeight(_ cm: Double) -> String {
         if userProfile.unitSystem == .metric {
             return "\(Int(cm)) cm"

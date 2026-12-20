@@ -33,18 +33,18 @@ Each issue keeps its ID even if its priority changes, so references stay valid.
 | H5 | High | **Addressed** (Stage 3) | One 1,036-line view model owned everything. Timer, catalog and pure rules split out; data + session stay together (ADR 0002) |
 | H6 | High | **Fixed** (Stage 3) | The rest timer drifts while scrolling, ignores +/-5 s changes, and restarts at 0 |
 | H7 | High | **Fixed** (Stage 3) | The exercise catalog is fully re-downloaded (hundreds of requests), twice, with no cache |
-| H8 | High | Partly addressed | No tests at the baseline. Stage 0 added a test target and CI |
+| H8 | High | **Addressed** (Stages 0-5) | No tests at the baseline. Now 88 tests, run by CI on every push |
 | M1 | Medium | **Fixed** (Stage 1) | Deleting a routine mid-workout makes Finish silently discard the workout |
 | M2 | Medium | **Fixed** (Stage 4) | Editing one chart point overwrites every set of every workout that day |
 | M3 | Medium | **Fixed** (Stage 1) | Finishing a workout can replace a manual entry for the same routine and day |
 | M4 | Medium | **Fixed** (Stage 2) | UI state (`isExpanded`, `isCompleted`) is persisted inside domain models |
-| M5 | Medium | Code-traced | PR rule counts warm-up and unfinished sets and ignores reps |
-| M6 | Medium | Partly fixed | Errors are swallowed by `try?`. Debug `print` calls ship in release builds (PR-detection prints removed in Stage 3) |
+| M5 | Medium | **Fixed, revised** (Stage 5) | PR rule counts warm-up and unfinished sets and ignores reps. Only the warm-up part held up |
+| M6 | Medium | **Fixed** (Stage 5) | Errors are swallowed by `try?`. Debug `print` calls ship in release builds |
 | M7 | Medium | **Fixed** (Stage 2) | Session recovery partly relies on `willTerminate`, which iOS often doesn't send |
-| M8 | Medium | Code-traced | No accessibility labels. Icon-only buttons are unlabeled for VoiceOver |
-| L1 | Low | Confirmed | The summary counts sets with no weight as performed ("3 sets") |
-| L2 | Low | Partly fixed | Dead code: `syncExerciseToHistory` and `logWorkout` removed in Stage 1; others may remain |
-| L3 | Low | Code-traced | No way to cancel a workout: `cancelWorkout()` is never called from the UI |
+| M8 | Medium | **Fixed** (Stage 5) | No accessibility labels. Icon-only buttons are unlabeled for VoiceOver |
+| L1 | Low | **Fixed** (Stage 5) | The summary counts sets with no weight as performed ("3 sets") |
+| L2 | Low | **Fixed** (Stages 1, 5) | Dead code: `syncExerciseToHistory` and `logWorkout` (Stage 1), `heightUnit` (Stage 5). The view model has no unused members left |
+| L3 | Low | **Fixed** (Stage 5) | No way to cancel a workout: `cancelWorkout()` is never called from the UI |
 | L4 | Low | **Fixed** (Stage 2) | Starting a workout marks its routine as active in memory only; after a relaunch Home shows no active routine |
 
 ---
@@ -320,6 +320,40 @@ their weights.
 **Upgrade check (simulator, 2026-12-20):** the Stage 3 app's schema-2 files,
 including a workout in progress, loaded unchanged with no backups. Each file
 became schema 3 at its next save.
+
+---
+
+## Stage 5 fixes
+
+**L3: no way to cancel a workout.** During a workout the routine screen has
+Discard Workout, with a confirmation. Nothing is logged and the routine keeps
+its values from before the workout. Tests: `CancelWorkoutTests`. Simulator:
+after discarding, the workout bar and the saved session were gone and history
+was unchanged.
+
+**M5: PR rule (revised).** Warm-up sets no longer count for PRs or the
+progress chart. The other two claims didn't hold up. Sets have no done state
+of their own: whole exercises are checked off, and PRs already required that.
+Reps are left out on purpose, because PRs compare the number the chart plots
+and an estimated 1-rep max would disagree with it.
+
+**L1: summary set count.** If any set of an exercise has a weight, only
+weighted sets count; bodyweight exercises (no weights at all) count every
+set. "1 set" instead of "1 sets".
+
+**M6: swallowed errors.** The serious case was in `FileStore.load`: a file that
+exists but can't be read (for example while iOS file protection keeps it
+locked after a restart) was treated as missing. The app then started empty
+and its next save replaced the real data. A test reproduced it; such a file is
+now logged and saves to it are refused for the session. The other swallowed
+errors are logged. The last debug prints were removed in Stage 3.
+
+**M8: accessibility.** 22 icon-only buttons have labels (VoiceOver read symbol
+names such as "Remove" for the rest timer's -5 s). The exercise checkbox and
+the rest timer say their state. The exercise card is read as one element, so
+its checkbox and menu are offered as VoiceOver actions (Mark Done, Rename,
+Delete). Checked with the simulator's accessibility readout; the card's
+actions aren't listed there and still need a pass with VoiceOver on.
 
 ---
 
